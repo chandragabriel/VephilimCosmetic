@@ -30,3 +30,13 @@ cosmetics:
       y: 2.65
       z: -0.35
       scale: 0.65
+
+  demo_pet:
+    slot: PET
+    material: PLAYER_HEAD
+    permission: vephilimcosmetic.use
+    transform:
+      x: 0.85
+      y: 0.45
+      z: -0.75
+      scale: 0.55
