@@ -76,6 +76,7 @@ public final class DisplayRenderer implements AutoCloseable {
         mainThread();
         for(var key : List.copyOf(active.keySet())) if(key.player().equals(player)) hide(player,key.slot());
     }
+    public int activeCount(){mainThread();return active.size();}
     @Override public void close() {
         mainThread();
         for(var value : active.values()) value.entity().remove();
