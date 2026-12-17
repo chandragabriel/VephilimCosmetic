@@ -6,6 +6,8 @@ import org.bukkit.inventory.ItemStack;
 public final class CosmeticCatalog {
     private final Map<String,Attachment> attachments = new HashMap<>();
     public Attachment attachment(String id) { return Objects.requireNonNull(attachments.get(id)); }
+    private final ItemsAdderHook hook=new ItemsAdderHook();
+    private final Map<String,String> customItems=new HashMap<>();
     private final Map<String,ItemStack> models = new HashMap<>();
     public CosmeticCatalog(ConfigurationSection section,CosmeticRegistry registry) {
         if(section == null) return;
@@ -21,6 +23,13 @@ public final class CosmeticCatalog {
                 (float)entry.getDouble("transform.yaw",defaults.yaw()),
                 (float)entry.getDouble("transform.roll",defaults.roll()),
                 (float)entry.getDouble("transform.scale",defaults.scale())));
+            if(entry.contains("itemsadder")){
+                String custom=entry.getString("itemsadder");
+                if(!ItemsAdderHook.validId(custom))throw new IllegalArgumentException("Invalid ItemsAdder ID: "+id);
+                registry.register(new CosmeticRegistry.Definition(id,slot,entry.getString("permission","vephilimcosmetic.use")));
+                customItems.put(id,custom);
+                continue;
+            }
             var material = Material.valueOf(entry.getString("material","PAPER").toUpperCase(Locale.ROOT));
             if(!material.isItem() || material.isAir()) throw new IllegalArgumentException("Invalid material: "+id);
             var item = new ItemStack(material);
@@ -34,6 +43,7 @@ public final class CosmeticCatalog {
         }
     }
     public Optional<ItemStack> model(String id) {
+        if(customItems.containsKey(id))return hook.resolve(customItems.get(id));
         return Optional.ofNullable(models.get(id)).map(ItemStack::clone);
     }
 }
