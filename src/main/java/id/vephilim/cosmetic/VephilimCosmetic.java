@@ -10,6 +10,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
+    private AdminMenu adminMenu;
     private PresetStore presets;
     public Optional<org.bukkit.inventory.ItemStack> wardrobeIcon(String id){
         if(WINGS_ID.equals(id)&&wings!=null)return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
@@ -88,6 +89,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         presets=new PresetStore(getDataFolder().toPath().resolve("presets"));
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
+        adminMenu=new AdminMenu(this);
+        getServer().getPluginManager().registerEvents(adminMenu,this);
         wardrobe=new WardrobeMenu(this);
         getServer().getPluginManager().registerEvents(wardrobe,this);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
@@ -96,6 +99,10 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
+                if(name.equals("cosmeticadmin")&&args.length==0){
+                    if(player.hasPermission("vephilimcosmetic.admin"))adminMenu.open(player);else player.sendMessage("Permission denied");
+                    return true;
+                }
                 var state = players.get(player.getUniqueId());
                 if (state == null) { sender.sendMessage("Cosmetic data unavailable"); return true; }
                 if (name.equals("cosmetic") && args.length == 0) { wardrobe.open(player,0); }
