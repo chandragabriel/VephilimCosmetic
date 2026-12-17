@@ -11,6 +11,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    public String cosmeticType(String id){return WINGS_ID.equals(id)&&wings!=null?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
+    public long onlineOwners(String id){return getServer().getOnlinePlayers().stream().filter(p->{var s=players.get(p.getUniqueId());return s!=null&&s.owned().contains(id);}).count();}
     public boolean managePlayer(org.bukkit.entity.Player admin,UUID target,String cosmetic,boolean grant){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return false;
         var p=getServer().getPlayer(target);var state=players.get(target);if(p==null||state==null)return false;
@@ -47,7 +49,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final Map<UUID,org.bukkit.scheduler.BukkitTask> previews=new HashMap<>();
     private void cancelPreview(UUID id){var task=previews.remove(id);if(task!=null)task.cancel();}
     public void previewCosmetic(org.bukkit.entity.Player player,String id){
-        if(!player.hasPermission("vephilimcosmetic.use")||!players.containsKey(player.getUniqueId())||player.isDead())return;
+        if((!player.hasPermission("vephilimcosmetic.use")&&!player.hasPermission("vephilimcosmetic.admin"))||!players.containsKey(player.getUniqueId())||player.isDead())return;
         var d=registry.find(id).orElse(null);if(d==null)return;
         var uuid=player.getUniqueId();
         refresh(player);
