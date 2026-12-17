@@ -4,6 +4,8 @@ import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 public final class CosmeticCatalog {
+    private final Map<String,TrailEngine.Style> trails=new HashMap<>();
+    public Optional<TrailEngine.Style> trail(String id){return Optional.ofNullable(trails.get(id));}
     private final Map<String,AuraEngine.Style> auras=new HashMap<>();
     public Optional<AuraEngine.Style> aura(String id){return Optional.ofNullable(auras.get(id));}
     private final Map<String,Attachment> attachments = new HashMap<>();
@@ -16,6 +18,11 @@ public final class CosmeticCatalog {
         for(String id : section.getKeys(false)) {
             var entry = Objects.requireNonNull(section.getConfigurationSection(id),"Invalid cosmetic: "+id);
             var slot = CosmeticRegistry.Slot.valueOf(entry.getString("slot","HAT").toUpperCase(Locale.ROOT));
+            if(slot==CosmeticRegistry.Slot.TRAIL){
+                var style=new TrailEngine.Style(org.bukkit.Particle.valueOf(entry.getString("particle","END_ROD").toUpperCase(Locale.ROOT)),entry.getInt("points",3));
+                registry.register(new CosmeticRegistry.Definition(id,slot,entry.getString("permission","vephilimcosmetic.use")));
+                trails.put(id,style);continue;
+            }
             if(slot==CosmeticRegistry.Slot.AURA){
                 var style=new AuraEngine.Style(org.bukkit.Particle.valueOf(entry.getString("particle","END_ROD").toUpperCase(Locale.ROOT)),entry.getDouble("radius",0.8),entry.getInt("points",6));
                 registry.register(new CosmeticRegistry.Definition(id,slot,entry.getString("permission","vephilimcosmetic.use")));
