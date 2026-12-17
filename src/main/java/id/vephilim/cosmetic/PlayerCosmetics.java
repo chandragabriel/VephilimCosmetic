@@ -3,6 +3,15 @@ import java.util.*;
 public final class PlayerCosmetics {
     private final Set<String> owned = new HashSet<>();
     private final EnumMap<CosmeticRegistry.Slot,String> equipped = new EnumMap<>(CosmeticRegistry.Slot.class);
+    public static PlayerCosmetics restore(PlayerDataStore.Snapshot snapshot) {
+        var state = new PlayerCosmetics();
+        state.owned.addAll(snapshot.owned());
+        state.equipped.putAll(snapshot.equipped());
+        return state;
+    }
+    public synchronized PlayerDataStore.Snapshot snapshot() {
+        return new PlayerDataStore.Snapshot(1, owned, equipped);
+    }
     public synchronized void grant(CosmeticRegistry.Definition definition) { owned.add(definition.id()); }
     public synchronized void revoke(String id) { owned.remove(id); equipped.values().removeIf(id::equals); }
     public synchronized boolean equip(CosmeticRegistry.Definition definition, java.util.function.Predicate<String> permission) {
