@@ -11,6 +11,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    private final AuraEngine auras=new AuraEngine();
     private final Map<UUID,String> packStatus=new HashMap<>();
     private final Set<String> missingModels=new HashSet<>();
     private boolean itemsAdderReloadHook;
@@ -91,7 +92,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         for(var player:getServer().getOnlinePlayers()){var state=players.get(player.getUniqueId());if(state!=null&&state.equipped().containsValue(id))refresh(player);}
         return true;
     }
-    public String cosmeticType(String id){return (WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
+    public String cosmeticType(String id){if(catalog.aura(id).isPresent())return "Particle aura";return (WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
     public long onlineOwners(String id){return getServer().getOnlinePlayers().stream().filter(p->{var s=players.get(p.getUniqueId());return s!=null&&s.owned().contains(id);}).count();}
     public boolean managePlayer(org.bukkit.entity.Player admin,UUID target,String cosmetic,boolean grant){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return false;
@@ -104,6 +105,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private PresetStore presets;
     public Optional<org.bukkit.inventory.ItemStack> wardrobeIcon(String id){
+        if(catalog.aura(id).isPresent())return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.BLAZE_POWDER));
         if(WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
         return catalog.model(id);
     }
@@ -135,7 +137,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         refresh(player);
         try {
             renderer.hide(uuid,d.slot());animations.stop(uuid,d.slot());
-            if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
+            if(d.slot()==CosmeticRegistry.Slot.AURA)auras.hide(uuid);
+            if(catalog.aura(id).isPresent())auras.show(player,catalog.aura(id).orElseThrow());
+            else if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
             else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());}
             else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
             previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
@@ -223,6 +227,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(adminMenu,this);
         wardrobe=new WardrobeMenu(this);
         getServer().getPluginManager().registerEvents(wardrobe,this);
+        getServer().getScheduler().runTaskTimer(this, auras::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
         getServer().getScheduler().runTaskTimer(this, animations::tick, 2L, 2L);
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
@@ -277,6 +282,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private void refresh(org.bukkit.entity.Player player) {
         cancelPreview(player.getUniqueId());
+        auras.hide(player.getUniqueId());
         animations.stopAll(player.getUniqueId());
         renderer.hideAll(player.getUniqueId());
         var state = players.get(player.getUniqueId());
@@ -284,7 +290,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         state.equipped().forEach((slot,id) -> registry.find(id).filter(d -> d.slot() == slot && player.hasPermission(d.permission())).ifPresent(d ->
             {
                 try {
-                    if (WINGS_ID.equals(id) && wings != null) {
+                    if(catalog.aura(id).isPresent()){auras.show(player,catalog.aura(id).orElseThrow());}
+                    else if (WINGS_ID.equals(id) && wings != null) {
                         animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
                     } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,editableTransform(id).orElseThrow()));
                 } catch (RuntimeException e) {
@@ -301,12 +308,14 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         packStatus.remove(id);
         cancelPreview(id);
+        auras.hide(id);
         animations.stopAll(id);
         renderer.hideAll(id);
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
         for(var task:previews.values())task.cancel();previews.clear();
+        auras.close();
         animations.close();
         renderer.close();
         if (store != null) for (UUID id : List.copyOf(players.keySet())) save(id);
