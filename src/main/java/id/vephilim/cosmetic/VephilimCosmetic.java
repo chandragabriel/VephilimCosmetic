@@ -64,7 +64,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         var state = players.get(player.getUniqueId());
         if (state == null || player.isDead() || !player.isOnline()) return;
         state.equipped().forEach((slot,id) -> registry.find(id).filter(d -> d.slot() == slot && player.hasPermission(d.permission())).ifPresent(d ->
-            catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,Attachment.forSlot(slot)))));
+            catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,catalog.attachment(id)))));
     }
     @EventHandler public void join(PlayerJoinEvent event) { load(event.getPlayer().getUniqueId()); refresh(event.getPlayer()); }
     @EventHandler public void world(PlayerChangedWorldEvent event) { refresh(event.getPlayer()); }
