@@ -148,6 +148,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             if(d.slot()==CosmeticRegistry.Slot.TRAIL)trails.hide(uuid);
             if(catalog.trail(id).isPresent())trails.show(player,catalog.trail(id).orElseThrow());
             else if(catalog.aura(id).isPresent())auras.show(player,catalog.aura(id).orElseThrow());
+            else if(bedrockFallback(player,id).isPresent())renderer.show(player,d.slot(),bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(d.slot()));
             else if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
             else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());}
             else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
@@ -168,7 +169,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(d==null||d.slot()!=CosmeticRegistry.Slot.SPRAY||state==null||!player.hasPermission("vephilimcosmetic.use")||!player.hasPermission(d.permission())||!state.owned().contains(id))return false;
         var hit=player.rayTraceBlocks(4);
         if(hit==null||hit.getHitBlock()==null||!regionAllows(player.getLocation(),CosmeticRegistry.Slot.SPRAY)||!regionAllows(hit.getHitBlock().getLocation(),CosmeticRegistry.Slot.SPRAY))return false;
-        var model=catalog.model(id).orElse(null);
+        var model=bedrockFallback(player,id).or(()->catalog.model(id)).orElse(null);
         if(model==null||!sprays.place(player,model))return false;
         sprays.reveal(player,this);player.closeInventory();return true;
     }
@@ -281,6 +282,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     public String placeholderValue(UUID id,String param){
         var snapshot=placeholderSnapshots.get(id);
         String key=param.toLowerCase(java.util.Locale.ROOT);
+        if(key.equals("platform"))return platformName(id);
         if(key.equals("owned_count"))return Integer.toString(snapshot==null?0:snapshot.owned().size());
         if(key.equals("equipped_count"))return Integer.toString(snapshot==null?0:snapshot.equipped().size());
         if(key.startsWith("owns_"))return Boolean.toString(snapshot!=null&&snapshot.owned().contains(key.substring(5)));
@@ -377,6 +379,15 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         try { store.save(id,state.snapshot()); storageFailures.remove(id); return true; }
         catch (IOException e) { storageFailures.add(id); getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
+    private final java.util.concurrent.ConcurrentMap<UUID,PlatformHook.Platform> platforms=new java.util.concurrent.ConcurrentHashMap<>();
+    public String platformName(UUID id){return platforms.getOrDefault(id,PlatformHook.Platform.UNKNOWN).name();}
+    private Optional<org.bukkit.inventory.ItemStack> bedrockFallback(org.bukkit.entity.Player player,String id){
+        if(platforms.get(player.getUniqueId())!=PlatformHook.Platform.BEDROCK)return Optional.empty();
+        String material=getConfig().getString("bedrock-fallbacks."+id);
+        if(material==null)return Optional.empty();
+        var type=org.bukkit.Material.matchMaterial(material);
+        return type!=null&&type.isItem()&&!type.isAir()?Optional.of(new org.bukkit.inventory.ItemStack(type)):Optional.empty();
+    }
     private final Map<UUID,Set<CosmeticRegistry.Slot>> regionViews=new HashMap<>();
     private Set<CosmeticRegistry.Slot> blockedSlots(org.bukkit.Location location){
         var rules=getConfig().getConfigurationSection("region-restrictions");
@@ -409,6 +420,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         }
     }
     private void refresh(org.bukkit.entity.Player player) {
+        platforms.put(player.getUniqueId(),PlatformHook.detect(player.getUniqueId()));
         regionViews.put(player.getUniqueId(),blockedSlots(player.getLocation()));
         permissionViews.put(player.getUniqueId(),allowedEquipped(player));
         cancelPreview(player.getUniqueId());
@@ -425,6 +437,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 try {
                     if(catalog.trail(id).isPresent()){trails.show(player,catalog.trail(id).orElseThrow());}
                     else if(catalog.aura(id).isPresent()){auras.show(player,catalog.aura(id).orElseThrow());}
+                    else if(bedrockFallback(player,id).isPresent()){renderer.show(player,slot,bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(slot));}
                     else if (WINGS_ID.equals(id) && wings != null) {
                         animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
                     } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,editableTransform(id).orElseThrow()));
@@ -441,6 +454,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         purchaseQuotes.remove(id);
+        platforms.remove(id);
         regionViews.remove(id);
         permissionViews.remove(id);
         placeholderSnapshots.remove(id);
@@ -456,6 +470,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @Override public void onDisable() {
         purchaseQuotes.clear();
+        platforms.clear();
         regionViews.clear();
         permissionViews.clear();
         unregisterPlaceholders.run();placeholderSnapshots.clear();
