@@ -40,3 +40,9 @@ cosmetics:
       y: 0.45
       z: -0.75
       scale: 0.55
+
+  demo_emote:
+    slot: EMOTE
+    particle: HEART
+    duration: 40
+    permission: vephilimcosmetic.use
