@@ -11,6 +11,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    private final ItemsAdderHook itemsAdder=new ItemsAdderHook();
+    public ItemsAdderHook itemsAdder(){return itemsAdder;}
     private final Set<UUID> storageFailures=new HashSet<>();
     public int storageFailureCount(){return storageFailures.size();}
     public int loadedPlayerCount(){return players.size();}
@@ -154,6 +156,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @Override public void onEnable() {
         saveDefaultConfig();
+        getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
         loadWings();
         for(String id:importCandidates())getLogger().info(registerRig(id));
