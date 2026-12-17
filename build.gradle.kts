@@ -1,6 +1,6 @@
 plugins { java }
 group = "id.vephilim"
-version = "1.0.0-RC1"
+version = "1.0.0-RC9.8"
 repositories { maven("https://repo.extendedclip.com/content/repositories/placeholderapi/"); mavenCentral(); maven("https://repo.papermc.io/repository/maven-public/") }
 dependencies {
     compileOnly("me.clip:placeholderapi:2.11.6")
@@ -13,3 +13,9 @@ dependencies {
 }
 java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }
 tasks.test { useJUnitPlatform() }
+
+tasks.processResources {
+    inputs.property("version", project.version)
+    filesMatching("plugin.yml") { expand("version" to project.version) }
+}
+tasks.jar { isPreserveFileTimestamps = false; isReproducibleFileOrder = true }
