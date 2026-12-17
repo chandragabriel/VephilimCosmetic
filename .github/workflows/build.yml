@@ -24,6 +24,22 @@ jobs:
           gradle-version: '8.14.3'
       - run: python3 -m unittest discover -s tools -p 'test_*.py'
       - run: gradle clean build
+      - name: Report test totals and JAR size
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, os
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for p in pathlib.Path('build/test-results/test').glob('TEST-*.xml'):
+              root = ET.parse(p).getroot()
+              for k in totals:
+                  totals[k] += int(root.get(k, 0))
+          lines = ['### Java test report', str(totals), '### JAR sizes']
+          for p in pathlib.Path('build/libs').glob('*.jar'):
+              lines.append(f'{p.name}: {p.stat().st_size} bytes')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('\n'.join(lines) + '\n')
+          PY
       - name: Upload requested JAR
         if: github.event_name == 'workflow_dispatch' && inputs.upload_jar
         uses: actions/upload-artifact@v4
