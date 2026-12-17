@@ -48,6 +48,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
             m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
             m.inventory.setItem(16,icon(Material.NAME_TAG,"Register ItemsAdder","Select cosmetic slot"));
+            m.inventory.setItem(17,icon(Material.GOLD_INGOT,"Economy","Pembelian: "+(plugin.getConfig().getBoolean("economy-purchases.enabled",false)?"Aktif":"Nonaktif"),"Klik untuk informasi transaksi"));
             m.inventory.setItem(22,icon(Material.BARRIER,"Close"));
         }
         p.openInventory(m.inventory);
@@ -154,7 +155,31 @@ public final class AdminMenu implements Listener {
         for(int i=0;i<REGISTER_SLOTS.length;i++)m.inventory.setItem(11+i,icon(Material.NAME_TAG,REGISTER_SLOTS[i].name(),"Click to prepare registration"));
         m.inventory.setItem(22,icon(Material.ARROW,"Back"));p.openInventory(m.inventory);
     }
+    private static final class Confirm implements InventoryHolder {
+        final UUID owner,target;final String cosmetic;final boolean grant;final int page;Inventory inventory;
+        Confirm(UUID owner,UUID target,String cosmetic,boolean grant,int page){this.owner=owner;this.target=target;this.cosmetic=cosmetic;this.grant=grant;this.page=page;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private void confirm(Player p,UUID target,String cosmetic,boolean grant,int page){
+        var m=new Confirm(p.getUniqueId(),target,cosmetic,grant,page);
+        m.inventory=Bukkit.createInventory(m,27,Component.text("Admin | Konfirmasi",NamedTextColor.GOLD));
+        var targetPlayer=Bukkit.getPlayer(target);
+        m.inventory.setItem(13,icon(Material.PAPER,cosmetic==null?"Lepas semua kosmetik":grant?"Berikan "+cosmetic:"Cabut "+cosmetic,"Target: "+(targetPlayer==null?target.toString():targetPlayer.getName())));
+        m.inventory.setItem(11,icon(Material.LIME_CONCRETE,"Konfirmasi"));
+        m.inventory.setItem(15,icon(Material.RED_CONCRETE,"Batal"));
+        p.openInventory(m.inventory);
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof Confirm c){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!c.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
+            int slot=e.getRawSlot();
+            Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=c.inventory)return;
+                if(slot==11){boolean ok=plugin.managePlayer(p,c.target,c.cosmetic,c.grant);p.sendMessage(ok?"Data kosmetik diperbarui":"Perubahan gagal");target(p,c.target,c.page);}
+                else if(slot==15)target(p,c.target,c.page);
+            });return;
+        }
         if(e.getView().getTopInventory().getHolder() instanceof Registration reg){
             e.setCancelled(true);
             if(!(e.getWhoClicked() instanceof Player p)||!reg.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
@@ -214,8 +239,7 @@ public final class AdminMenu implements Listener {
                 if(left&&(slot==45||slot==53)){int next=pm.page+(slot==45?-1:1);if(pm.target==null)players(p,next);else target(p,pm.target,next);return;}
                 if(pm.target==null){if(left&&pm.players.containsKey(slot))target(p,pm.players.get(slot),0);return;}
                 if(pm.cosmetics.containsKey(slot)||(left&&slot==50)){
-                    boolean ok=plugin.managePlayer(p,pm.target,pm.cosmetics.get(slot),left);
-                    p.sendMessage(ok?"Cosmetic data updated":"Update failed");target(p,pm.target,pm.page);
+                    confirm(p,pm.target,pm.cosmetics.get(slot),left,pm.page);
                 }
             });return;
         }
@@ -233,8 +257,9 @@ public final class AdminMenu implements Listener {
             else if(!m.diagnostics&&slot==13)catalog(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
             else if(!m.diagnostics&&slot==16)registration(p);
+            else if(!m.diagnostics&&slot==17){p.sendMessage("Journal: plugins/VephilimCosmetic/purchase-journal/");p.sendMessage("Transaksi pending harus diperiksa manual. Jangan ulang pembayaran.");}
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports||e.getView().getTopInventory().getHolder() instanceof Editor||e.getView().getTopInventory().getHolder() instanceof Registration)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports||e.getView().getTopInventory().getHolder() instanceof Editor||e.getView().getTopInventory().getHolder() instanceof Registration||e.getView().getTopInventory().getHolder() instanceof Confirm)e.setCancelled(true);}
 }
