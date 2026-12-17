@@ -4,7 +4,8 @@ import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Transformation;
-import org.joml.*;
+import org.joml.Vector3f;
+import org.joml.Quaternionf;
 public final class DisplayRenderer implements AutoCloseable {
     private record Key(UUID player,CosmeticRegistry.Slot slot) {}
     private record Rendered(ItemDisplay entity,Attachment attachment) {}
