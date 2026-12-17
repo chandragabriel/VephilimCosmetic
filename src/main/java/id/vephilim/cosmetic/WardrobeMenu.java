@@ -17,7 +17,10 @@ public final class WardrobeMenu implements Listener {
         public Inventory getInventory(){return inventory;}
     }
     private static ItemStack icon(Material material,String title,NamedTextColor color,String... lore){
-        var item=new ItemStack(material);var meta=item.getItemMeta();
+        return icon(new ItemStack(material),title,color,lore);
+    }
+    private static ItemStack icon(ItemStack source,String title,NamedTextColor color,String... lore){
+        var item=source.clone();var meta=item.getItemMeta();
         meta.displayName(Component.text(title,color));
         meta.lore(Arrays.stream(lore).map(s->Component.text(s,NamedTextColor.GRAY)).toList());
         item.setItemMeta(meta);return item;
@@ -36,7 +39,7 @@ public final class WardrobeMenu implements Listener {
             boolean equipped=d.id().equals(state.equipped().get(d.slot()));
             boolean allowed=player.hasPermission(d.permission());
             Material material=!owned||!allowed?Material.GRAY_DYE:equipped?Material.LIME_DYE:Material.NAME_TAG;
-            menu.inventory.setItem(i,icon(material,d.id(),equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Locked":equipped?"Click to unequip":"Click to equip","Right click to preview"));
+            menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki","Klik kiri: pasang/lepas","Klik kanan: preview"));
             menu.ids.put(i,d.id());
         }
         for(int i=45;i<54;i++)menu.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," ",NamedTextColor.GRAY));
@@ -44,6 +47,7 @@ public final class WardrobeMenu implements Listener {
         if((page+1)*45<defs.size())menu.inventory.setItem(53,icon(Material.ARROW,"Next",NamedTextColor.GOLD));
         menu.inventory.setItem(47,icon(Material.COMPASS,"Category: "+(category==null?"All":category.name()),NamedTextColor.GOLD,"Click to change category"));
         menu.inventory.setItem(51,icon(ownedOnly?Material.LIME_DYE:Material.GRAY_DYE,ownedOnly?"Owned only":"All cosmetics",NamedTextColor.GOLD,"Click to toggle filter"));
+        menu.inventory.setItem(48,icon(Material.PAPER,"Halaman "+(page+1)+"/"+Math.max(1,(defs.size()+44)/45),NamedTextColor.GOLD));
         menu.inventory.setItem(50,icon(Material.BOOK,"Outfit presets",NamedTextColor.GOLD));
         menu.inventory.setItem(49,icon(Material.BARRIER,"Close",NamedTextColor.RED));
         player.openInventory(menu.inventory);
@@ -81,7 +85,7 @@ public final class WardrobeMenu implements Listener {
     private void openPresets(Player p){
         var menu=new Presets(p.getUniqueId());
         menu.inventory=Bukkit.createInventory(menu,27,Component.text("Wardrobe | Presets",NamedTextColor.GOLD));
-        for(int i=1;i<=5;i++)menu.inventory.setItem(9+i,icon(Material.BOOK,"Outfit "+i,NamedTextColor.GOLD,"Left click: apply","Right click: save current outfit"));
+        for(int i=1;i<=5;i++)menu.inventory.setItem(9+i,icon(Material.BOOK,"Outfit "+i,NamedTextColor.GOLD,plugin.presetStatus(p.getUniqueId(),i),"Klik kiri: gunakan","Klik kanan: simpan / timpa outfit"));
         menu.inventory.setItem(26,icon(Material.ARROW,"Back",NamedTextColor.GOLD));p.openInventory(menu.inventory);
     }
     @EventHandler public void click(InventoryClickEvent e){
@@ -92,7 +96,7 @@ public final class WardrobeMenu implements Listener {
             Bukkit.getScheduler().runTask(plugin,()->{
                 if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=menu.inventory)return;
                 if(raw==26){open(p,0);return;}
-                if(raw>=10&&raw<=14)plugin.preset(p,raw-9,save);
+                if(raw>=10&&raw<=14){plugin.preset(p,raw-9,save);openPresets(p);}
             });return;
         }
         if(e.getView().getTopInventory().getHolder() instanceof Categories categories){
@@ -116,7 +120,7 @@ public final class WardrobeMenu implements Listener {
             if(preview){String id=menu.ids.get(slot);if(id!=null)plugin.previewCosmetic(p,id);return;}
             if(slot==50){openPresets(p);return;}
             if(slot==49){p.closeInventory();return;}
-            if(slot==45){open(p,menu.page-1,menu.category,menu.ownedOnly);return;}
+            if(slot==45&&menu.page>0){open(p,menu.page-1,menu.category,menu.ownedOnly);return;}
             if(slot==47){openCategories(p,menu.ownedOnly);return;}
             if(slot==51){open(p,0,menu.category,!menu.ownedOnly);return;}
             if(slot==53){open(p,menu.page+1,menu.category,menu.ownedOnly);return;}
