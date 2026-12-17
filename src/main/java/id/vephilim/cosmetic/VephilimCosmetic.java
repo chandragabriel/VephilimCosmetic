@@ -11,6 +11,29 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    public Optional<Attachment> editableTransform(String id){
+        if(catalog.model(id).isEmpty())return Optional.empty();
+        var base=catalog.attachment(id);var path="transform-overrides."+id+".";
+        return Optional.of(new Attachment((float)getConfig().getDouble(path+"x",base.x()),(float)getConfig().getDouble(path+"y",base.y()),(float)getConfig().getDouble(path+"z",base.z()),(float)getConfig().getDouble(path+"pitch",base.pitch()),(float)getConfig().getDouble(path+"yaw",base.yaw()),(float)getConfig().getDouble(path+"roll",base.roll()),(float)getConfig().getDouble(path+"scale",base.scale())));
+    }
+    public boolean editTransform(org.bukkit.entity.Player admin,String id,int axis,float delta){
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return false;
+        var old=editableTransform(id).orElse(null);if(old==null)return false;
+        String path="transform-overrides."+id;
+        if(axis==-1)getConfig().set(path,null);
+        else {
+            float[] v={old.x(),old.y(),old.z(),old.pitch(),old.yaw(),old.roll(),old.scale()};
+            if(axis<0||axis>=v.length)return false;
+            v[axis]+=delta;
+            if(axis>=3&&axis<=5)v[axis]=((v[axis]+180)%360+360)%360-180;
+            try{new Attachment(v[0],v[1],v[2],v[3],v[4],v[5],v[6]);}catch(IllegalArgumentException e){return false;}
+            String[] keys={"x","y","z","pitch","yaw","roll","scale"};
+            for(int i=0;i<keys.length;i++)getConfig().set(path+"."+keys[i],v[i]);
+        }
+        saveConfig();
+        for(var player:getServer().getOnlinePlayers()){var state=players.get(player.getUniqueId());if(state!=null&&state.equipped().containsValue(id))refresh(player);}
+        return true;
+    }
     public String cosmeticType(String id){return (WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
     public long onlineOwners(String id){return getServer().getOnlinePlayers().stream().filter(p->{var s=players.get(p.getUniqueId());return s!=null&&s.owned().contains(id);}).count();}
     public boolean managePlayer(org.bukkit.entity.Player admin,UUID target,String cosmetic,boolean grant){
@@ -57,7 +80,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             renderer.hide(uuid,d.slot());animations.stop(uuid,d.slot());
             if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
             else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());}
-            else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),catalog.attachment(id));}
+            else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
             previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
             player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
         }catch(RuntimeException e){refresh(player);getLogger().log(java.util.logging.Level.WARNING,"Preview failed",e);}
