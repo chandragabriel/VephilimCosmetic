@@ -1,8 +1,9 @@
 plugins { java }
 group = "id.vephilim"
 version = "1.0.0-RC1"
-repositories { mavenCentral(); maven("https://repo.papermc.io/repository/maven-public/") }
+repositories { maven("https://repo.extendedclip.com/content/repositories/placeholderapi/"); mavenCentral(); maven("https://repo.papermc.io/repository/maven-public/") }
 dependencies {
+    compileOnly("me.clip:placeholderapi:2.11.6")
     testImplementation("org.joml:joml:1.10.8")
     compileOnly("com.google.code.gson:gson:2.11.0")
     testImplementation("com.google.code.gson:gson:2.11.0")
