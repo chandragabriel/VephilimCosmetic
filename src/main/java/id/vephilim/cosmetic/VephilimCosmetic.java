@@ -11,6 +11,15 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    public boolean managePlayer(org.bukkit.entity.Player admin,UUID target,String cosmetic,boolean grant){
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return false;
+        var p=getServer().getPlayer(target);var state=players.get(target);if(p==null||state==null)return false;
+        var before=state.snapshot();
+        if(cosmetic==null){for(var slot:CosmeticRegistry.Slot.values())state.unequip(slot);}
+        else {var d=registry.find(cosmetic).orElse(null);if(d==null)return false;if(grant)state.grant(d);else state.revoke(cosmetic);}
+        if(!save(target)){players.put(target,PlayerCosmetics.restore(before));return false;}
+        refresh(p);getLogger().info(admin.getName()+" managed cosmetics of "+target+": "+(cosmetic==null?"clear":(grant?"grant ":"revoke ")+cosmetic));return true;
+    }
     private PresetStore presets;
     public Optional<org.bukkit.inventory.ItemStack> wardrobeIcon(String id){
         if(WINGS_ID.equals(id)&&wings!=null)return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
