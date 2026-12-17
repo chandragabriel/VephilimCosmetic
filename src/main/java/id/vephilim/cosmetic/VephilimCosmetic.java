@@ -226,7 +226,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             var before=state.snapshot();
             if(id.equals(state.equipped().get(d.slot()))) state.unequip(d.slot());
             else if(!regionAllows(player.getLocation(),d.slot())||!characterAllows(player,d.id())||!state.equip(d,player::hasPermission)) {player.sendMessage("Cosmetic locked");return;}
-            if(!save(player.getUniqueId())){players.put(player.getUniqueId(),PlayerCosmetics.restore(before));player.sendMessage("Penyimpanan gagal");return;}
+            if(!save(player.getUniqueId())){players.put(player.getUniqueId(),PlayerCosmetics.restore(before));player.sendMessage(chat("storage-failed","Penyimpanan gagal."));return;}
             refresh(player);
         });
     }
@@ -345,9 +345,15 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @EventHandler public void cosmeticDeath(org.bukkit.event.entity.PlayerDeathEvent event){
         var id=event.getEntity().getUniqueId();cancelPreview(id);sprays.hide(id);emotes.hide(id);auras.hide(id);trails.hide(id);animations.stopAll(id);renderer.hideAll(id);
     }
+    private Messages messages;
+    String message(String key,String fallback){return messages==null?fallback:messages.text(key,fallback);}
+    String chat(String key,String fallback){return messages==null?fallback:messages.chat(key,fallback);}
     @Override public void onEnable() {
         for(var world:getServer().getWorlds())for(var entity:world.getEntitiesByClass(org.bukkit.entity.ItemDisplay.class))if(cosmeticEntity(entity))entity.remove();
         saveDefaultConfig();
+        if(!new java.io.File(getDataFolder(),"messages.yml").exists())saveResource("messages.yml",false);
+        messages=new Messages(new java.io.File(getDataFolder(),"messages.yml"));
+        if(!messages.reload())getLogger().warning("Invalid messages.yml; using fallback messages");
         purchaseJournal=new PurchaseJournal(getDataFolder().toPath().resolve("purchase-journal"));
         getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
@@ -379,6 +385,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
                 if(!player.hasPermission(name.equals("cosmeticadmin")?"vephilimcosmetic.admin":"vephilimcosmetic.use")||!allowAction(player.getUniqueId()))return true;
+                if(name.equals("cosmeticadmin")&&args.length==1&&args[0].equalsIgnoreCase("reloadmessages")){boolean ok=messages.reload();sender.sendMessage(ok?chat("reload","Pesan berhasil dimuat ulang."):chat("reload-failed","Konfigurasi pesan tidak valid."));return true;}
                 if(name.equals("cosmeticadmin")&&args.length==4&&args[0].equalsIgnoreCase("registeria")){
                     if(!player.hasPermission("vephilimcosmetic.admin")){player.sendMessage("Permission denied");return true;}
                     try{player.sendMessage(registerItemsAdder(player,args[1],CosmeticRegistry.Slot.valueOf(args[2].toUpperCase(Locale.ROOT)),args[3]));}
@@ -390,7 +397,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                     return true;
                 }
                 var state = players.get(player.getUniqueId());
-                if (state == null) { sender.sendMessage("Cosmetic data unavailable"); return true; }
+                if (state == null) { sender.sendMessage(chat("unavailable","Data kosmetik tidak tersedia.")); return true; }
                 if (name.equals("cosmetic") && args.length == 0) { wardrobe.open(player,0); }
                 else if (name.equals("cosmeticadmin") && sender.hasPermission("vephilimcosmetic.admin") && args.length == 2 && args[0].equalsIgnoreCase("grant")) {
                     registry.find(args[1]).ifPresentOrElse(d -> { sender.sendMessage("Grant: "+cosmeticApi.change(player.getUniqueId(),d.id(),CosmeticApi.Action.GRANT)); }, () -> sender.sendMessage("Unknown cosmetic"));
