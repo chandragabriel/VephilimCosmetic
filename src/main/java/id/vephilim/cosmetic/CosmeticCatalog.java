@@ -42,6 +42,12 @@ public final class CosmeticCatalog {
             models.put(id,item);
         }
     }
+    public void registerCustom(CosmeticRegistry registry,String id,CosmeticRegistry.Slot slot,String custom,String permission){
+        if(!ItemsAdderHook.validId(custom))throw new IllegalArgumentException("Invalid namespace");
+        var attachment=Attachment.forSlot(slot);
+        registry.register(new CosmeticRegistry.Definition(id,slot,permission));
+        attachments.put(id,attachment);customItems.put(id,custom);
+    }
     public Optional<ItemStack> model(String id) {
         if(customItems.containsKey(id))return hook.resolve(customItems.get(id));
         return Optional.ofNullable(models.get(id)).map(ItemStack::clone);
