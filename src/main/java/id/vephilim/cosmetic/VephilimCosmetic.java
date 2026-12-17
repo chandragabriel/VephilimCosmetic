@@ -178,12 +178,12 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final Set<UUID> uncertainPurchases=new HashSet<>();
     public OptionalDouble cosmeticPrice(String id){
         double price=getConfig().getDouble("cosmetics."+id+".price",-1);
-        return Double.isFinite(price)&&price>0&&price<=1_000_000_000&&Math.rint(price*100)==price*100?OptionalDouble.of(price):OptionalDouble.empty();
+        return Double.isFinite(price)&&price>0&&price<=1_000_000_000&&java.math.BigDecimal.valueOf(price).stripTrailingZeros().scale()<=2?OptionalDouble.of(price):OptionalDouble.empty();
     }
     private void purchaseCosmetic(org.bukkit.entity.Player player,CosmeticRegistry.Definition d,PlayerCosmetics state){
         UUID uuid=player.getUniqueId();
         var price=cosmeticPrice(d.id());
-        if(price.isEmpty()||(!player.hasPermission(d.permission())||!characterAllows(player,d.id()))||storageFailures.contains(uuid)||uncertainPurchases.contains(uuid)){player.sendMessage("Kosmetik tidak tersedia untuk dibeli");return;}
+        if(!getConfig().getBoolean("economy-purchases.enabled",false)||state.owned().contains(d.id())||price.isEmpty()||(!player.hasPermission(d.permission())||!characterAllows(player,d.id()))||storageFailures.contains(uuid)||uncertainPurchases.contains(uuid)){player.sendMessage("Kosmetik tidak tersedia untuk dibeli");return;}
         var provider=VaultHook.provider().orElse(null);
         if(provider==null){player.sendMessage("Economy tidak tersedia");return;}
         double amount=price.getAsDouble();long now=System.nanoTime();
@@ -311,7 +311,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         public Result change(UUID id,String cosmetic,Action action){
             if(!org.bukkit.Bukkit.isPrimaryThread())throw new IllegalStateException("Main thread required");
             var p=getServer().getPlayer(id);var state=players.get(id);var d=registry.find(cosmetic).orElse(null);
-            if(!isEnabled()||p==null||state==null||d==null||storageFailures.contains(id))return Result.UNAVAILABLE;
+            if(!isEnabled()||action==null||p==null||state==null||d==null||storageFailures.contains(id))return Result.UNAVAILABLE;
             var before=state.snapshot();
             switch(action){
                 case GRANT -> state.grant(d);
@@ -459,7 +459,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private void reconcilePermissions(){
         for(var player:getServer().getOnlinePlayers()){
             var allowed=allowedEquipped(player);
-            if(!allowed.equals(permissionViews.get(player.getUniqueId()))||!blockedSlots(player.getLocation()).equals(regionViews.get(player.getUniqueId())))refresh(player);
+            if(!allowed.equals(permissionViews.get(player.getUniqueId()))||!blockedSlots(player.getLocation()).equals(regionViews.get(player.getUniqueId()))||PlatformHook.detect(player.getUniqueId())!=platforms.get(player.getUniqueId()))refresh(player);
         }
     }
     private void refresh(org.bukkit.entity.Player player) {
