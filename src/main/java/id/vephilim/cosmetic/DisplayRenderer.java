@@ -35,6 +35,11 @@ public final class DisplayRenderer implements AutoCloseable {
     }
     private static Location position(Player player,CosmeticRegistry.Slot slot,Attachment a,double phase) {
         Location l = player.getLocation();
+        if(slot==CosmeticRegistry.Slot.PET){
+            double angle=Math.toRadians(player.getBodyYaw());
+            l.add(a.x()*Math.cos(angle)-a.z()*Math.sin(angle),a.y()+.06*Math.sin(phase*2),a.x()*Math.sin(angle)+a.z()*Math.cos(angle));
+            l.setYaw(player.getBodyYaw());l.setPitch(0);return l;
+        }
         if(slot==CosmeticRegistry.Slot.BALLOON){
             double angle=Math.toRadians(player.getBodyYaw());
             l.add(a.x()*Math.cos(angle)-a.z()*Math.sin(angle),a.y()+.12*Math.sin(phase),a.x()*Math.sin(angle)+a.z()*Math.cos(angle));
@@ -70,6 +75,11 @@ public final class DisplayRenderer implements AutoCloseable {
             }
             Location target = position(player,entry.getKey().slot(),rendered.attachment(),balloonPhase);
             Location current = rendered.entity().getLocation();
+            if(entry.getKey().slot()==CosmeticRegistry.Slot.PET && current.distanceSquared(target)<16){
+                target.setX(current.getX()+(target.getX()-current.getX())*.45);
+                target.setY(current.getY()+(target.getY()-current.getY())*.45);
+                target.setZ(current.getZ()+(target.getZ()-current.getZ())*.45);
+            }
             if(current.distanceSquared(target)>0.0001 || Math.abs(current.getYaw()-target.getYaw())>0.5 || Math.abs(current.getPitch()-target.getPitch())>0.5)
                 rendered.entity().teleport(target);
         }
