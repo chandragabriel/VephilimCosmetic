@@ -32,6 +32,12 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(12,icon(Material.CHEST,"Registered cosmetics",Integer.toString(plugin.registry().size())));
             m.inventory.setItem(14,icon(Material.PLAYER_HEAD,"Online players",Integer.toString(Bukkit.getOnlinePlayers().size())));
             m.inventory.setItem(16,icon(Material.CLOCK,"Server TPS",String.format(Locale.ROOT,"%.2f",Bukkit.getTPS()[0])));
+            m.inventory.setItem(11,icon(Material.ARMOR_STAND,"Static displays",Integer.toString(plugin.renderer().activeCount())));
+            m.inventory.setItem(13,icon(Material.ELYTRA,"Animation sessions",Integer.toString(plugin.animations().activeCount()),"Loaded rigs: "+plugin.importedCount()));
+            m.inventory.setItem(15,icon(Material.ENDER_EYE,"Active previews",Integer.toString(plugin.previewCount())));
+            m.inventory.setItem(19,icon(Material.BOOK,"Player storage","Loaded: "+plugin.loadedPlayerCount(),"Unresolved load/save failures: "+plugin.storageFailureCount()));
+            m.inventory.setItem(21,icon(Material.COMPARATOR,"Transform validation","Invalid overrides: "+plugin.invalidTransformCount()));
+            m.inventory.setItem(23,icon(Material.CLOCK,"Refresh","Click to update snapshot"));
             m.inventory.setItem(22,icon(Material.ARROW,"Back"));
         }else{
             m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
@@ -194,6 +200,7 @@ public final class AdminMenu implements Listener {
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=m.inventory)return;
             if(slot==22){if(m.diagnostics)open(p);else p.closeInventory();}
+            else if(m.diagnostics&&slot==23)open(p,true);
             else if(!m.diagnostics&&slot==10)players(p,0);
             else if(!m.diagnostics&&slot==11)catalog(p,0);
             else if(!m.diagnostics&&slot==12)imports(p,0);
