@@ -18,21 +18,34 @@ public final class PlayerDataStore {
     public synchronized Snapshot load(UUID id) throws IOException {
         Path path = directory.resolve(id + ".json");
         if (Files.notExists(path)) return new Snapshot(1, Set.of(), Map.of());
+        if(Files.size(path)>4_194_304)throw new IOException("Player data exceeds size limit");
         try (Reader reader = Files.newBufferedReader(path)) {
             Snapshot data = gson.fromJson(reader, Snapshot.class);
             if (data == null) throw new IOException("Empty player data");
             return data;
         } catch (RuntimeException e) { throw new IOException("Invalid player data: " + id, e); }
     }
+    private static void force(Path path)throws IOException{
+        try(var channel=java.nio.channels.FileChannel.open(path,StandardOpenOption.WRITE)){channel.force(true);}
+    }
     public synchronized void save(UUID id, Snapshot data) throws IOException {
         Files.createDirectories(directory);
         Path target = directory.resolve(id + ".json");
+        boolean exists=Files.exists(target);
+        if(exists&&load(id).equals(data))return;
+        byte[] encoded=gson.toJson(data).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if(encoded.length>4_194_304)throw new IOException("Player data exceeds size limit");
         Path temp = Files.createTempFile(directory, id.toString(), ".tmp");
         try {
-            Files.writeString(temp, gson.toJson(data));
-            if (Files.exists(target)) {
-                load(id);
-                Files.copy(target, directory.resolve(id + ".json.bak"), StandardCopyOption.REPLACE_EXISTING);
+            Files.write(temp,encoded);
+            force(temp);
+            if (exists) {
+                Path backupTemp=Files.createTempFile(directory,id.toString(),".bak.tmp");
+                try{
+                    Files.copy(target,backupTemp,StandardCopyOption.REPLACE_EXISTING);
+                    force(backupTemp);
+                    Files.move(backupTemp,directory.resolve(id+".json.bak"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                }finally{Files.deleteIfExists(backupTemp);}
             }
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(temp); }
