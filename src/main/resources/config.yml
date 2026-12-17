@@ -7,3 +7,10 @@ cosmetics:
     slot: BACKPACK
     material: CHEST
     permission: vephilimcosmetic.use
+
+  demo_aura:
+    slot: AURA
+    particle: END_ROD
+    radius: 0.8
+    points: 6
+    permission: vephilimcosmetic.use
