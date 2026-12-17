@@ -36,7 +36,7 @@ public final class WardrobeMenu implements Listener {
             boolean equipped=d.id().equals(state.equipped().get(d.slot()));
             boolean allowed=player.hasPermission(d.permission());
             Material material=!owned||!allowed?Material.GRAY_DYE:equipped?Material.LIME_DYE:Material.NAME_TAG;
-            menu.inventory.setItem(i,icon(material,d.id(),equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Locked":equipped?"Click to unequip":"Click to equip"));
+            menu.inventory.setItem(i,icon(material,d.id(),equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Locked":equipped?"Click to unequip":"Click to equip","Right click to preview"));
             menu.ids.put(i,d.id());
         }
         for(int i=45;i<54;i++)menu.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," ",NamedTextColor.GRAY));
@@ -87,9 +87,11 @@ public final class WardrobeMenu implements Listener {
         if(!(e.getView().getTopInventory().getHolder() instanceof Menu menu))return;
         e.setCancelled(true);
         if(!(e.getWhoClicked() instanceof Player p)||!menu.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.use"))return;
-        int slot=e.getRawSlot();if(slot<0||slot>=54||!e.isLeftClick()||e.isShiftClick())return;
+        int slot=e.getRawSlot();if(slot<0||slot>=54||e.isShiftClick()||(!e.isLeftClick()&&!e.isRightClick()))return;
+        boolean preview=e.isRightClick();
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=menu.inventory)return;
+            if(preview){String id=menu.ids.get(slot);if(id!=null)plugin.previewCosmetic(p,id);return;}
             if(slot==49){p.closeInventory();return;}
             if(slot==45){open(p,menu.page-1,menu.category,menu.ownedOnly);return;}
             if(slot==47){openCategories(p,menu.ownedOnly);return;}
