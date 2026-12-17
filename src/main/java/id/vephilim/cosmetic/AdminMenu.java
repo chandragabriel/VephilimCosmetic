@@ -37,7 +37,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
             m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Click to inspect cosmetic catalog"));
             m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Click to scan imported-rigs"));
-            m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Coming in RC5.4"));
+            m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Click to select static model"));
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
             m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
             m.inventory.setItem(22,icon(Material.BARRIER,"Close"));
@@ -98,7 +98,7 @@ public final class AdminMenu implements Listener {
             var d=defs.get(page*45+i);
             var item=plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(Material.PAPER));
             var meta=item.getItemMeta();meta.displayName(Component.text(d.id(),NamedTextColor.GOLD));
-            meta.lore(List.of("Category: "+d.slot(),"Permission: "+d.permission(),"Model: "+plugin.cosmeticType(d.id()),"Online owners: "+plugin.onlineOwners(d.id()),"Right click: preview").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
+            meta.lore(List.of("Category: "+d.slot(),"Permission: "+d.permission(),"Model: "+plugin.cosmeticType(d.id()),"Online owners: "+plugin.onlineOwners(d.id()),"Right click: preview","Left click: edit static transform").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
             item.setItemMeta(meta);m.inventory.setItem(i,item);m.ids.put(i,d.id());
         }
         if(page>0)m.inventory.setItem(45,icon(Material.ARROW,"Previous"));
@@ -121,7 +121,33 @@ public final class AdminMenu implements Listener {
         }
         m.inventory.setItem(45,icon(Material.ARROW,"Previous"));m.inventory.setItem(49,icon(Material.BARRIER,"Back"));m.inventory.setItem(50,icon(Material.CLOCK,"Rescan"));m.inventory.setItem(53,icon(Material.ARROW,"Next"));p.openInventory(m.inventory);
     }
+    private static final class Editor implements InventoryHolder {
+        final UUID owner;final String id;Inventory inventory;
+        Editor(UUID owner,String id){this.owner=owner;this.id=id;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private void editor(Player p,String id){
+        var a=plugin.editableTransform(id).orElse(null);
+        if(a==null){p.sendMessage("Only static models can be edited");return;}
+        var m=new Editor(p.getUniqueId(),id);m.inventory=Bukkit.createInventory(m,27,Component.text("Transform | "+id,NamedTextColor.GOLD));
+        String[] names={"X","Y","Z","Pitch","Yaw","Roll","Scale"};
+        float[] values={a.x(),a.y(),a.z(),a.pitch(),a.yaw(),a.roll(),a.scale()};
+        for(int i=0;i<7;i++)m.inventory.setItem(10+i,icon(Material.COMPARATOR,names[i],String.format(Locale.ROOT,"%.2f",values[i]),"Left: increase | Right: decrease"));
+        m.inventory.setItem(18,icon(Material.ARROW,"Back"));m.inventory.setItem(22,icon(Material.ENDER_EYE,"Preview"));m.inventory.setItem(26,icon(Material.REDSTONE,"Reset to default"));p.openInventory(m.inventory);
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof Editor ed){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!ed.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
+            int slot=e.getRawSlot();boolean left=e.getClick()==ClickType.LEFT;
+            Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=ed.inventory)return;
+                if(left&&slot==18){catalog(p,0);return;}
+                if(left&&slot==22){plugin.previewCosmetic(p,ed.id);return;}
+                if(left&&slot==26){plugin.editTransform(p,ed.id,-1,0);editor(p,ed.id);return;}
+                if(slot>=10&&slot<=16){int axis=slot-10;float step=axis>=3&&axis<=5?5f:.05f;if(!plugin.editTransform(p,ed.id,axis,left?step:-step))p.sendMessage("Transform outside bounds");editor(p,ed.id);}
+            });return;
+        }
         if(e.getView().getTopInventory().getHolder() instanceof Imports im){
             e.setCancelled(true);
             if(!(e.getWhoClicked() instanceof Player p)||!im.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
@@ -141,6 +167,7 @@ public final class AdminMenu implements Listener {
                 else if(left&&slot==45)catalog(p,cm.page-1);
                 else if(left&&slot==53)catalog(p,cm.page+1);
                 else if(left&&slot==50)catalog(p,cm.page);
+                else if(left&&cm.ids.containsKey(slot))editor(p,cm.ids.get(slot));
                 else if(!left&&cm.ids.containsKey(slot))plugin.previewCosmetic(p,cm.ids.get(slot));
             });return;
         }
@@ -170,9 +197,10 @@ public final class AdminMenu implements Listener {
             else if(!m.diagnostics&&slot==10)players(p,0);
             else if(!m.diagnostics&&slot==11)catalog(p,0);
             else if(!m.diagnostics&&slot==12)imports(p,0);
+            else if(!m.diagnostics&&slot==13)catalog(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports||e.getView().getTopInventory().getHolder() instanceof Editor)e.setCancelled(true);}
 }
