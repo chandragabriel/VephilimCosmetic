@@ -11,6 +11,19 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    public String registerItemsAdder(org.bukkit.entity.Player admin,String id,CosmeticRegistry.Slot slot,String custom){
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
+        if(!id.matches("[a-z0-9_-]{1,64}")||registry.find(id).isPresent()||getConfig().contains("cosmetics."+id))return "Invalid or duplicate cosmetic ID";
+        if(itemsAdder.resolve(custom).isEmpty())return "ItemsAdder model unavailable";
+        try{Attachment.forSlot(slot);}catch(IllegalArgumentException e){return "Unsupported slot";}
+        String path="cosmetics."+id;
+        getConfig().set(path+".slot",slot.name());getConfig().set(path+".itemsadder",custom);getConfig().set(path+".permission","vephilimcosmetic.use");
+        try{getConfig().save(new java.io.File(getDataFolder(),"config.yml"));}
+        catch(IOException e){getConfig().set(path,null);getLogger().warning("Cannot save cosmetic: "+e.getMessage());return "Configuration save failed";}
+        catalog.registerCustom(registry,id,slot,custom,"vephilimcosmetic.use");
+        getLogger().info(admin.getName()+" registered ItemsAdder cosmetic "+id+" ("+custom+")");
+        return "Registered "+id;
+    }
     private final ItemsAdderHook itemsAdder=new ItemsAdderHook();
     public ItemsAdderHook itemsAdder(){return itemsAdder;}
     private final Set<UUID> storageFailures=new HashSet<>();
@@ -173,6 +186,12 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
+                if(name.equals("cosmeticadmin")&&args.length==4&&args[0].equalsIgnoreCase("registeria")){
+                    if(!player.hasPermission("vephilimcosmetic.admin")){player.sendMessage("Permission denied");return true;}
+                    try{player.sendMessage(registerItemsAdder(player,args[1],CosmeticRegistry.Slot.valueOf(args[2].toUpperCase(Locale.ROOT)),args[3]));}
+                    catch(IllegalArgumentException e){player.sendMessage("Invalid slot or cosmetic definition");}
+                    return true;
+                }
                 if(name.equals("cosmeticadmin")&&args.length==0){
                     if(player.hasPermission("vephilimcosmetic.admin"))adminMenu.open(player);else player.sendMessage("Permission denied");
                     return true;
