@@ -44,6 +44,7 @@ public final class WardrobeMenu implements Listener {
         if((page+1)*45<defs.size())menu.inventory.setItem(53,icon(Material.ARROW,"Next",NamedTextColor.GOLD));
         menu.inventory.setItem(47,icon(Material.COMPASS,"Category: "+(category==null?"All":category.name()),NamedTextColor.GOLD,"Click to change category"));
         menu.inventory.setItem(51,icon(ownedOnly?Material.LIME_DYE:Material.GRAY_DYE,ownedOnly?"Owned only":"All cosmetics",NamedTextColor.GOLD,"Click to toggle filter"));
+        menu.inventory.setItem(50,icon(Material.BOOK,"Outfit presets",NamedTextColor.GOLD));
         menu.inventory.setItem(49,icon(Material.BARRIER,"Close",NamedTextColor.RED));
         player.openInventory(menu.inventory);
     }
@@ -72,7 +73,28 @@ public final class WardrobeMenu implements Listener {
         menu.inventory.setItem(26,icon(Material.ARROW,"Back",NamedTextColor.GOLD));
         p.openInventory(menu.inventory);
     }
+    private static final class Presets implements InventoryHolder {
+        final UUID owner; Inventory inventory;
+        Presets(UUID owner){this.owner=owner;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private void openPresets(Player p){
+        var menu=new Presets(p.getUniqueId());
+        menu.inventory=Bukkit.createInventory(menu,27,Component.text("Wardrobe | Presets",NamedTextColor.GOLD));
+        for(int i=1;i<=5;i++)menu.inventory.setItem(9+i,icon(Material.BOOK,"Outfit "+i,NamedTextColor.GOLD,"Left click: apply","Right click: save current outfit"));
+        menu.inventory.setItem(26,icon(Material.ARROW,"Back",NamedTextColor.GOLD));p.openInventory(menu.inventory);
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof Presets menu){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!menu.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.use")||e.isShiftClick()||(!e.isLeftClick()&&!e.isRightClick()))return;
+            int raw=e.getRawSlot();boolean save=e.isRightClick();
+            Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=menu.inventory)return;
+                if(raw==26){open(p,0);return;}
+                if(raw>=10&&raw<=14)plugin.preset(p,raw-9,save);
+            });return;
+        }
         if(e.getView().getTopInventory().getHolder() instanceof Categories categories){
             e.setCancelled(true);
             if(!(e.getWhoClicked() instanceof Player p)||!categories.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.use")||!e.isLeftClick()||e.isShiftClick())return;
@@ -92,6 +114,7 @@ public final class WardrobeMenu implements Listener {
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=menu.inventory)return;
             if(preview){String id=menu.ids.get(slot);if(id!=null)plugin.previewCosmetic(p,id);return;}
+            if(slot==50){openPresets(p);return;}
             if(slot==49){p.closeInventory();return;}
             if(slot==45){open(p,menu.page-1,menu.category,menu.ownedOnly);return;}
             if(slot==47){openCategories(p,menu.ownedOnly);return;}
@@ -100,5 +123,5 @@ public final class WardrobeMenu implements Listener {
             String id=menu.ids.get(slot);if(id!=null){plugin.toggleCosmetic(p,id);open(p,menu.page,menu.category,menu.ownedOnly);}
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof Categories)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof Categories||e.getView().getTopInventory().getHolder() instanceof Presets)e.setCancelled(true);}
 }
