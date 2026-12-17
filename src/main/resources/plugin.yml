@@ -1,0 +1,17 @@
+name: VephilimCosmetic
+version: 1.0.0-RC1
+main: id.vephilim.cosmetic.VephilimCosmetic
+api-version: '1.21.11'
+softdepend: [ItemsAdder, ModelEngine, LuckPerms, floodgate]
+commands:
+  cosmetic:
+    description: Cosmetic status
+    permission: vephilimcosmetic.use
+  cosmeticadmin:
+    description: Cosmetic administration status
+    permission: vephilimcosmetic.admin
+permissions:
+  vephilimcosmetic.use:
+    default: true
+  vephilimcosmetic.admin:
+    default: op
