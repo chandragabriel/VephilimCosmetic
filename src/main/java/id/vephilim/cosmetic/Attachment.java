@@ -12,6 +12,7 @@ public record Attachment(float x,float y,float z,float pitch,float yaw,float rol
             case FACE -> new Attachment(0,1.62f,.22f,0,0,0,1);
             case BACKPACK,WINGS -> new Attachment(0,1.35f,-.25f,0,0,0,1);
             case HAND -> new Attachment(-.38f,1.05f,0,0,0,0,1);
+            case BALLOON -> new Attachment(.65f,2.65f,-.35f,0,0,0,.65f);
             default -> throw new IllegalArgumentException("Unsupported display slot");
         };
     }
