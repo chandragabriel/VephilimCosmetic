@@ -9,6 +9,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
+    private final AnimationController animations = new AnimationController();
+    public AnimationController animations() { return animations; }
     private final DisplayRenderer renderer = new DisplayRenderer();
     public DisplayRenderer renderer() { return renderer; }
     public CosmeticRegistry registry() { return registry; }
@@ -22,6 +24,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
+        getServer().getScheduler().runTaskTimer(this, animations::tick, 2L, 2L);
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
@@ -60,6 +63,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         catch (IOException e) { getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
     private void refresh(org.bukkit.entity.Player player) {
+        animations.stopAll(player.getUniqueId());
         renderer.hideAll(player.getUniqueId());
         var state = players.get(player.getUniqueId());
         if (state == null || player.isDead() || !player.isOnline()) return;
@@ -73,10 +77,12 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        animations.stopAll(id);
         renderer.hideAll(id);
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
+        animations.close();
         renderer.close();
         if (store != null) for (UUID id : List.copyOf(players.keySet())) save(id);
         players.clear();
