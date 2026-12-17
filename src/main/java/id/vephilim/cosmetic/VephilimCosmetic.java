@@ -8,6 +8,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final CosmeticRegistry registry = new CosmeticRegistry();
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
+    private final DisplayRenderer renderer = new DisplayRenderer();
+    public DisplayRenderer renderer() { return renderer; }
     public CosmeticRegistry registry() { return registry; }
     public Optional<PlayerCosmetics> playerState(UUID id) {
         if (!org.bukkit.Bukkit.isPrimaryThread()) throw new IllegalStateException("Main thread required");
@@ -16,6 +18,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
+        getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
         for (var player : getServer().getOnlinePlayers()) load(player.getUniqueId());
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
@@ -43,9 +46,11 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @EventHandler public void join(PlayerJoinEvent event) { load(event.getPlayer().getUniqueId()); }
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        renderer.hideAll(id);
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
+        renderer.close();
         if (store != null) for (UUID id : List.copyOf(players.keySet())) save(id);
         players.clear();
     }
