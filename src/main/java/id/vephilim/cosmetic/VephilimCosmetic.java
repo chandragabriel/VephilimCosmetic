@@ -10,6 +10,23 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
+    private PresetStore presets;
+    public void preset(org.bukkit.entity.Player player,int index,boolean savePreset){
+        if(!player.hasPermission("vephilimcosmetic.use")||index<1||index>5)return;
+        var id=player.getUniqueId();var state=players.get(id);if(state==null)return;
+        try {
+            if(savePreset){presets.save(id,index,state);player.sendMessage("Preset "+index+" saved");return;}
+            var outfit=presets.load(id,index);var defs=new ArrayList<CosmeticRegistry.Definition>();
+            for(var entry:outfit.entrySet()){
+                var d=registry.find(entry.getValue()).orElse(null);
+                if(d==null||d.slot()!=entry.getKey()||!state.owned().contains(d.id())||!player.hasPermission(d.permission())){player.sendMessage("Preset contains unavailable cosmetics");return;}
+                defs.add(d);
+            }
+            for(var slot:CosmeticRegistry.Slot.values())state.unequip(slot);
+            for(var d:defs)state.equip(d,player::hasPermission);
+            refresh(player);save(id);player.sendMessage("Preset "+index+" equipped");
+        }catch(IOException e){player.sendMessage("Preset unavailable or not saved");}
+    }
     private final Map<UUID,org.bukkit.scheduler.BukkitTask> previews=new HashMap<>();
     private void cancelPreview(UUID id){var task=previews.remove(id);if(task!=null)task.cancel();}
     public void previewCosmetic(org.bukkit.entity.Player player,String id){
@@ -61,6 +78,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         saveDefaultConfig();
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
         loadWings();
+        presets=new PresetStore(getDataFolder().toPath().resolve("presets"));
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
         wardrobe=new WardrobeMenu(this);
