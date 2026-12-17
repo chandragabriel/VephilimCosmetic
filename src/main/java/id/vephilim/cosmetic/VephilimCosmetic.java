@@ -11,6 +11,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    private final EmoteEngine emotes=new EmoteEngine();
     private final AuraEngine auras=new AuraEngine();
     private final TrailEngine trails=new TrailEngine();
     private final Map<UUID,String> packStatus=new HashMap<>();
@@ -93,7 +94,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         for(var player:getServer().getOnlinePlayers()){var state=players.get(player.getUniqueId());if(state!=null&&state.equipped().containsValue(id))refresh(player);}
         return true;
     }
-    public String cosmeticType(String id){if(catalog.trail(id).isPresent())return "Particle trail";if(catalog.aura(id).isPresent())return "Particle aura";return (WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
+    public String cosmeticType(String id){if(catalog.emote(id).isPresent())return "Temporary emote";if(catalog.trail(id).isPresent())return "Particle trail";if(catalog.aura(id).isPresent())return "Particle aura";return (WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
     public long onlineOwners(String id){return getServer().getOnlinePlayers().stream().filter(p->{var s=players.get(p.getUniqueId());return s!=null&&s.owned().contains(id);}).count();}
     public boolean managePlayer(org.bukkit.entity.Player admin,UUID target,String cosmetic,boolean grant){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return false;
@@ -106,6 +107,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private PresetStore presets;
     public Optional<org.bukkit.inventory.ItemStack> wardrobeIcon(String id){
+        if(catalog.emote(id).isPresent())return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.NOTE_BLOCK));
         if(catalog.trail(id).isPresent())return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.FEATHER));
         if(catalog.aura(id).isPresent())return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.BLAZE_POWDER));
         if(WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
@@ -136,6 +138,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if((!player.hasPermission("vephilimcosmetic.use")&&!player.hasPermission("vephilimcosmetic.admin"))||!players.containsKey(player.getUniqueId())||player.isDead())return;
         var d=registry.find(id).orElse(null);if(d==null)return;
         var uuid=player.getUniqueId();
+        if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
         refresh(player);
         try {
             renderer.hide(uuid,d.slot());animations.stop(uuid,d.slot());
@@ -150,8 +153,16 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
         }catch(RuntimeException e){refresh(player);getLogger().log(java.util.logging.Level.WARNING,"Preview failed",e);}
     }
+    public boolean playEmote(org.bukkit.entity.Player player,String id){
+        var d=registry.find(id).orElse(null);var state=players.get(player.getUniqueId());
+        if(d==null||state==null||!player.hasPermission("vephilimcosmetic.use")||!player.hasPermission(d.permission())||!state.owned().contains(id))return false;
+        var style=catalog.emote(id).orElse(null);
+        if(style==null||!emotes.play(player,style))return false;
+        player.closeInventory();return true;
+    }
     public void toggleCosmetic(org.bukkit.entity.Player player,String id) {
         if (!player.hasPermission("vephilimcosmetic.use")) return;
+        if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
         var state=players.get(player.getUniqueId());
         if(state==null)return;
         registry.find(id).ifPresent(d->{
@@ -231,6 +242,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(adminMenu,this);
         wardrobe=new WardrobeMenu(this);
         getServer().getPluginManager().registerEvents(wardrobe,this);
+        getServer().getScheduler().runTaskTimer(this, emotes::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, auras::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, trails::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
@@ -258,7 +270,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                     registry.find(args[1]).ifPresentOrElse(d -> { state.grant(d); save(player.getUniqueId()); sender.sendMessage("Granted "+d.id()); }, () -> sender.sendMessage("Unknown cosmetic"));
                 } else if (name.equals("cosmetic") && sender.hasPermission("vephilimcosmetic.use") && args.length == 2 && args[0].equalsIgnoreCase("equip")) {
                     registry.find(args[1]).ifPresentOrElse(d -> {
-                        if (state.equip(d,player::hasPermission)) { refresh(player); save(player.getUniqueId()); sender.sendMessage("Equipped "+d.id()); }
+                        if(catalog.emote(d.id()).isPresent()){if(!playEmote(player,d.id()))sender.sendMessage("Emote unavailable or on cooldown");}
+                        else if (state.equip(d,player::hasPermission)) { refresh(player); save(player.getUniqueId()); sender.sendMessage("Equipped "+d.id()); }
                         else sender.sendMessage("Not owned or permission denied");
                     }, () -> sender.sendMessage("Unknown cosmetic"));
                 } else if (name.equals("cosmetic") && args.length == 1 && args[0].equalsIgnoreCase("clear")) {
@@ -287,6 +300,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private void refresh(org.bukkit.entity.Player player) {
         cancelPreview(player.getUniqueId());
+        emotes.hide(player.getUniqueId());
         auras.hide(player.getUniqueId());
         trails.hide(player.getUniqueId());
         animations.stopAll(player.getUniqueId());
@@ -315,6 +329,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         packStatus.remove(id);
         cancelPreview(id);
+        emotes.hide(id);
         auras.hide(id);
         trails.hide(id);
         animations.stopAll(id);
@@ -323,6 +338,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @Override public void onDisable() {
         for(var task:previews.values())task.cancel();previews.clear();
+        emotes.close();
         auras.close();
         trails.close();
         animations.close();
