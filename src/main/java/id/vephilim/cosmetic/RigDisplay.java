@@ -21,7 +21,7 @@ public final class RigDisplay implements AutoCloseable {
                 var item=Objects.requireNonNull(entry.getValue());
                 if(item.getType().isAir())throw new IllegalArgumentException("Empty model");
                 var entity=Objects.requireNonNull(root.getWorld()).spawn(root,ItemDisplay.class,e->{
-                    e.setPersistent(false);e.setGravity(false);e.setInvulnerable(true);
+                    e.addScoreboardTag("vephilimcosmetic:display");e.setPersistent(false);e.setGravity(false);e.setInvulnerable(true);
                     e.setItemStack(item.clone());e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                     e.setInterpolationDuration(2);e.setTeleportDuration(2);e.setViewRange(.75f);
                 });
