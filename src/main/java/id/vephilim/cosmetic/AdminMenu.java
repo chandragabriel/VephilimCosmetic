@@ -35,7 +35,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(22,icon(Material.ARROW,"Back"));
         }else{
             m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
-            m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Coming in RC5.2"));
+            m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Click to inspect cosmetic catalog"));
             m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Coming in RC5.3"));
             m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Coming in RC5.4"));
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
@@ -82,7 +82,46 @@ public final class AdminMenu implements Listener {
         if((m.page+1)*45<size)m.inventory.setItem(53,icon(Material.ARROW,"Next"));
         m.inventory.setItem(49,icon(Material.BARRIER,"Back"));
     }
+    private static final class CatalogMenu implements InventoryHolder {
+        final UUID owner;final int page;Inventory inventory;
+        final Map<Integer,String> ids=new HashMap<>();
+        CatalogMenu(UUID owner,int page){this.owner=owner;this.page=page;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private void catalog(Player p,int page){
+        if(!p.hasPermission("vephilimcosmetic.admin"))return;
+        var defs=plugin.registry().all().stream().sorted(Comparator.comparing(CosmeticRegistry.Definition::id)).toList();
+        page=Math.max(0,Math.min(page,Math.max(0,(defs.size()-1)/45)));
+        var m=new CatalogMenu(p.getUniqueId(),page);
+        m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Cosmetics",NamedTextColor.GOLD));
+        for(int i=0;i<45&&page*45+i<defs.size();i++){
+            var d=defs.get(page*45+i);
+            var item=plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(Material.PAPER));
+            var meta=item.getItemMeta();meta.displayName(Component.text(d.id(),NamedTextColor.GOLD));
+            meta.lore(List.of("Category: "+d.slot(),"Permission: "+d.permission(),"Model: "+plugin.cosmeticType(d.id()),"Online owners: "+plugin.onlineOwners(d.id()),"Right click: preview").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
+            item.setItemMeta(meta);m.inventory.setItem(i,item);m.ids.put(i,d.id());
+        }
+        if(page>0)m.inventory.setItem(45,icon(Material.ARROW,"Previous"));
+        if((page+1)*45<defs.size())m.inventory.setItem(53,icon(Material.ARROW,"Next"));
+        m.inventory.setItem(49,icon(Material.BARRIER,"Back"));
+        m.inventory.setItem(50,icon(Material.CLOCK,"Refresh","Registered: "+defs.size()));
+        p.openInventory(m.inventory);
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof CatalogMenu cm){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!cm.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
+            int slot=e.getRawSlot();boolean left=e.getClick()==ClickType.LEFT;
+            if(slot<0||slot>=54)return;
+            Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=cm.inventory)return;
+                if(left&&slot==49)open(p);
+                else if(left&&slot==45)catalog(p,cm.page-1);
+                else if(left&&slot==53)catalog(p,cm.page+1);
+                else if(left&&slot==50)catalog(p,cm.page);
+                else if(!left&&cm.ids.containsKey(slot))plugin.previewCosmetic(p,cm.ids.get(slot));
+            });return;
+        }
         if(e.getView().getTopInventory().getHolder() instanceof PlayerMenu pm){
             e.setCancelled(true);
             if(!(e.getWhoClicked() instanceof Player p)||!pm.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
@@ -107,9 +146,10 @@ public final class AdminMenu implements Listener {
             if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=m.inventory)return;
             if(slot==22){if(m.diagnostics)open(p);else p.closeInventory();}
             else if(!m.diagnostics&&slot==10)players(p,0);
+            else if(!m.diagnostics&&slot==11)catalog(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu)e.setCancelled(true);}
 }
