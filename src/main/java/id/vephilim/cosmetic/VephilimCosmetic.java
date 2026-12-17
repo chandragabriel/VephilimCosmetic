@@ -169,12 +169,46 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(model==null||!sprays.place(player,model))return false;
         sprays.reveal(player,this);player.closeInventory();return true;
     }
+    private record PurchaseQuote(String id,double price,long expires){}
+    private final Map<UUID,PurchaseQuote> purchaseQuotes=new HashMap<>();
+    private final Set<UUID> uncertainPurchases=new HashSet<>();
+    public OptionalDouble cosmeticPrice(String id){
+        double price=getConfig().getDouble("cosmetics."+id+".price",-1);
+        return Double.isFinite(price)&&price>0&&price<=1_000_000_000&&Math.rint(price*100)==price*100?OptionalDouble.of(price):OptionalDouble.empty();
+    }
+    private void purchaseCosmetic(org.bukkit.entity.Player player,CosmeticRegistry.Definition d,PlayerCosmetics state){
+        UUID uuid=player.getUniqueId();
+        var price=cosmeticPrice(d.id());
+        if(price.isEmpty()||!player.hasPermission(d.permission())||storageFailures.contains(uuid)||uncertainPurchases.contains(uuid)){player.sendMessage("Kosmetik tidak tersedia untuk dibeli");return;}
+        var provider=VaultHook.provider().orElse(null);
+        if(provider==null){player.sendMessage("Economy tidak tersedia");return;}
+        double amount=price.getAsDouble();long now=System.nanoTime();
+        var quote=purchaseQuotes.remove(uuid);
+        if(quote==null||!quote.id().equals(d.id())||quote.price()!=amount||now-quote.expires()>0){
+            purchaseQuotes.put(uuid,new PurchaseQuote(d.id(),amount,now+10_000_000_000L));
+            player.sendMessage("Klik lagi dalam 10 detik untuk membeli "+d.id()+" seharga "+amount);return;
+        }
+        var result=provider.transfer(player,amount,false);
+        if(result!=VaultHook.Result.SUCCESS){
+            if(result==VaultHook.Result.UNKNOWN){uncertainPurchases.add(uuid);getLogger().severe("Uncertain cosmetic withdrawal: "+uuid+" "+d.id()+" "+amount);}
+            player.sendMessage("Pembayaran gagal atau belum dapat dikonfirmasi");return;
+        }
+        state.grant(d);
+        if(!save(uuid)){
+            state.revoke(d.id());
+            if(provider.transfer(player,amount,true)!=VaultHook.Result.SUCCESS){uncertainPurchases.add(uuid);getLogger().severe("Cosmetic refund requires manual reconciliation: "+uuid+" "+d.id()+" "+amount);}
+            player.sendMessage("Penyimpanan gagal; hubungi admin jika saldo belum kembali");return;
+        }
+        player.sendMessage("Kosmetik berhasil dibeli: "+d.id());
+        getLogger().info("Cosmetic purchase: "+uuid+" "+d.id()+" "+amount);
+    }
     public void toggleCosmetic(org.bukkit.entity.Player player,String id) {
         if (!player.hasPermission("vephilimcosmetic.use")) return;
-        if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
         var state=players.get(player.getUniqueId());
         if(state==null)return;
         registry.find(id).ifPresent(d->{
+            if(!state.owned().contains(id)){purchaseCosmetic(player,d,state);return;}
+            if(d.slot()==CosmeticRegistry.Slot.EMOTE){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
             if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
             if(id.equals(state.equipped().get(d.slot()))) state.unequip(d.slot());
             else if(!state.equip(d,player::hasPermission)) {player.sendMessage("Cosmetic locked");return;}
@@ -385,6 +419,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        purchaseQuotes.remove(id);
         permissionViews.remove(id);
         placeholderSnapshots.remove(id);
         packStatus.remove(id);
@@ -398,6 +433,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
+        purchaseQuotes.clear();
         permissionViews.clear();
         unregisterPlaceholders.run();placeholderSnapshots.clear();
         for(var task:previews.values())task.cancel();previews.clear();
