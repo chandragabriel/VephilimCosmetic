@@ -4,13 +4,23 @@ import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 public final class CosmeticCatalog {
+    private final Map<String,Attachment> attachments = new HashMap<>();
+    public Attachment attachment(String id) { return Objects.requireNonNull(attachments.get(id)); }
     private final Map<String,ItemStack> models = new HashMap<>();
     public CosmeticCatalog(ConfigurationSection section,CosmeticRegistry registry) {
         if(section == null) return;
         for(String id : section.getKeys(false)) {
             var entry = Objects.requireNonNull(section.getConfigurationSection(id),"Invalid cosmetic: "+id);
             var slot = CosmeticRegistry.Slot.valueOf(entry.getString("slot","HAT").toUpperCase(Locale.ROOT));
-            Attachment.forSlot(slot);
+            var defaults = Attachment.forSlot(slot);
+            attachments.put(id,new Attachment(
+                (float)entry.getDouble("transform.x",defaults.x()),
+                (float)entry.getDouble("transform.y",defaults.y()),
+                (float)entry.getDouble("transform.z",defaults.z()),
+                (float)entry.getDouble("transform.pitch",defaults.pitch()),
+                (float)entry.getDouble("transform.yaw",defaults.yaw()),
+                (float)entry.getDouble("transform.roll",defaults.roll()),
+                (float)entry.getDouble("transform.scale",defaults.scale())));
             var material = Material.valueOf(entry.getString("material","PAPER").toUpperCase(Locale.ROOT));
             if(!material.isItem() || material.isAir()) throw new IllegalArgumentException("Invalid material: "+id);
             var item = new ItemStack(material);
