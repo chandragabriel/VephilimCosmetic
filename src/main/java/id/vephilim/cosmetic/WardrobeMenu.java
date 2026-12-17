@@ -39,7 +39,7 @@ public final class WardrobeMenu implements Listener {
             boolean equipped=d.id().equals(state.equipped().get(d.slot()));
             boolean allowed=player.hasPermission(d.permission());
             Material material=!owned||!allowed?Material.GRAY_DYE:equipped?Material.LIME_DYE:Material.NAME_TAG;
-            menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki",d.slot()==CosmeticRegistry.Slot.SPRAY?"Klik kiri: gunakan spray":d.slot()==CosmeticRegistry.Slot.EMOTE?"Klik kiri: gunakan emote":"Klik kiri: pasang/lepas",d.slot()==CosmeticRegistry.Slot.EMOTE?"Cooldown 5 detik":"Klik kanan: preview"));
+            menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki",!owned&&allowed&&plugin.cosmeticPrice(d.id()).isPresent()?"Klik kiri: beli "+plugin.cosmeticPrice(d.id()).getAsDouble():d.slot()==CosmeticRegistry.Slot.SPRAY?"Klik kiri: gunakan spray":d.slot()==CosmeticRegistry.Slot.EMOTE?"Klik kiri: gunakan emote":"Klik kiri: pasang/lepas",d.slot()==CosmeticRegistry.Slot.EMOTE?"Cooldown 5 detik":"Klik kanan: preview"));
             menu.ids.put(i,d.id());
         }
         for(int i=45;i<54;i++)menu.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," ",NamedTextColor.GRAY));
