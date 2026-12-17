@@ -125,7 +125,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             var outfit=presets.load(id,index);var defs=new ArrayList<CosmeticRegistry.Definition>();
             for(var entry:outfit.entrySet()){
                 var d=registry.find(entry.getValue()).orElse(null);
-                if(d==null||d.slot()!=entry.getKey()||!state.owned().contains(d.id())||!player.hasPermission(d.permission())){player.sendMessage("Preset contains unavailable cosmetics");return;}
+                if(d==null||d.slot()==CosmeticRegistry.Slot.EMOTE||d.slot()==CosmeticRegistry.Slot.SPRAY||d.slot()!=entry.getKey()||!state.owned().contains(d.id())||!player.hasPermission(d.permission())){player.sendMessage("Preset contains unavailable cosmetics");return;}
                 defs.add(d);
             }
             for(var slot:CosmeticRegistry.Slot.values())state.unequip(slot);
@@ -175,6 +175,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         var state=players.get(player.getUniqueId());
         if(state==null)return;
         registry.find(id).ifPresent(d->{
+            if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
             if(id.equals(state.equipped().get(d.slot()))) state.unequip(d.slot());
             else if(!state.equip(d,player::hasPermission)) {player.sendMessage("Cosmetic locked");return;}
             refresh(player);save(player.getUniqueId());
