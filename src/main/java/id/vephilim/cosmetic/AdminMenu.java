@@ -34,7 +34,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(16,icon(Material.CLOCK,"Server TPS",String.format(Locale.ROOT,"%.2f",Bukkit.getTPS()[0])));
             m.inventory.setItem(22,icon(Material.ARROW,"Back"));
         }else{
-            m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Coming in RC5.1"));
+            m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
             m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Coming in RC5.2"));
             m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Coming in RC5.3"));
             m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Coming in RC5.4"));
@@ -44,7 +44,61 @@ public final class AdminMenu implements Listener {
         }
         p.openInventory(m.inventory);
     }
+    private static final class PlayerMenu implements InventoryHolder {
+        final UUID owner,target;final int page;Inventory inventory;
+        final Map<Integer,UUID> players=new HashMap<>();
+        final Map<Integer,String> cosmetics=new HashMap<>();
+        PlayerMenu(UUID owner,UUID target,int page){this.owner=owner;this.target=target;this.page=page;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private void players(Player admin,int page){
+        var list=Bukkit.getOnlinePlayers().stream().sorted(Comparator.comparing(Player::getName)).toList();
+        page=Math.max(0,Math.min(page,Math.max(0,(list.size()-1)/45)));
+        var m=new PlayerMenu(admin.getUniqueId(),null,page);
+        m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Online Players",NamedTextColor.GOLD));
+        for(int i=0;i<45&&page*45+i<list.size();i++){
+            var p=list.get(page*45+i);var head=icon(Material.PLAYER_HEAD,p.getName(),"Click to manage");
+            var meta=(org.bukkit.inventory.meta.SkullMeta)head.getItemMeta();meta.setOwningPlayer(p);head.setItemMeta(meta);
+            m.inventory.setItem(i,head);m.players.put(i,p.getUniqueId());
+        }
+        navigation(m,list.size());admin.openInventory(m.inventory);
+    }
+    private void target(Player admin,UUID id,int page){
+        var p=Bukkit.getPlayer(id);var state=plugin.playerState(id).orElse(null);
+        if(p==null||state==null){admin.sendMessage("Player unavailable");players(admin,0);return;}
+        var defs=plugin.registry().all().stream().sorted(Comparator.comparing(CosmeticRegistry.Definition::id)).toList();
+        page=Math.max(0,Math.min(page,Math.max(0,(defs.size()-1)/45)));
+        var m=new PlayerMenu(admin.getUniqueId(),id,page);
+        m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | "+p.getName(),NamedTextColor.GOLD));
+        for(int i=0;i<45&&page*45+i<defs.size();i++){
+            var d=defs.get(page*45+i);boolean owned=state.owned().contains(d.id());
+            m.inventory.setItem(i,icon(owned?Material.LIME_DYE:Material.GRAY_DYE,d.id(),d.slot().name(),owned?"Owned":"Not owned",d.id().equals(state.equipped().get(d.slot()))?"Equipped":"Not equipped","Left: grant | Right: revoke"));
+            m.cosmetics.put(i,d.id());
+        }
+        navigation(m,defs.size());m.inventory.setItem(50,icon(Material.SHEARS,"Unequip all","Click to clear equipped cosmetics"));admin.openInventory(m.inventory);
+    }
+    private void navigation(PlayerMenu m,int size){
+        if(m.page>0)m.inventory.setItem(45,icon(Material.ARROW,"Previous"));
+        if((m.page+1)*45<size)m.inventory.setItem(53,icon(Material.ARROW,"Next"));
+        m.inventory.setItem(49,icon(Material.BARRIER,"Back"));
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof PlayerMenu pm){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!pm.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
+            int slot=e.getRawSlot();boolean left=e.getClick()==ClickType.LEFT;
+            if(slot<0||slot>=54)return;
+            Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=pm.inventory)return;
+                if(left&&slot==49){if(pm.target==null)open(p);else players(p,0);return;}
+                if(left&&(slot==45||slot==53)){int next=pm.page+(slot==45?-1:1);if(pm.target==null)players(p,next);else target(p,pm.target,next);return;}
+                if(pm.target==null){if(left&&pm.players.containsKey(slot))target(p,pm.players.get(slot),0);return;}
+                if(pm.cosmetics.containsKey(slot)||(left&&slot==50)){
+                    boolean ok=plugin.managePlayer(p,pm.target,pm.cosmetics.get(slot),left);
+                    p.sendMessage(ok?"Cosmetic data updated":"Update failed");target(p,pm.target,pm.page);
+                }
+            });return;
+        }
         if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;
         e.setCancelled(true);
         if(!(e.getWhoClicked() instanceof Player p)||!m.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
@@ -52,9 +106,10 @@ public final class AdminMenu implements Listener {
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=m.inventory)return;
             if(slot==22){if(m.diagnostics)open(p);else p.closeInventory();}
+            else if(!m.diagnostics&&slot==10)players(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu)e.setCancelled(true);}
 }
