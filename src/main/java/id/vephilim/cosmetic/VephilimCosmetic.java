@@ -137,7 +137,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private void cancelPreview(UUID id){var task=previews.remove(id);if(task!=null)task.cancel();}
     public void previewCosmetic(org.bukkit.entity.Player player,String id){
         if((!player.hasPermission("vephilimcosmetic.use")&&!player.hasPermission("vephilimcosmetic.admin"))||!players.containsKey(player.getUniqueId())||player.isDead())return;
-        var d=registry.find(id).orElse(null);if(d==null)return;
+        var d=registry.find(id).orElse(null);if(d==null||!regionAllows(player.getLocation(),d.slot()))return;
         var uuid=player.getUniqueId();
         if(registry.find(id).map(definition->definition.slot()==CosmeticRegistry.Slot.SPRAY).orElse(false)){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
         if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
@@ -158,6 +158,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     public boolean playEmote(org.bukkit.entity.Player player,String id){
         var d=registry.find(id).orElse(null);var state=players.get(player.getUniqueId());
         if(d==null||state==null||!player.hasPermission("vephilimcosmetic.use")||!player.hasPermission(d.permission())||!state.owned().contains(id))return false;
+        if(!regionAllows(player.getLocation(),CosmeticRegistry.Slot.EMOTE))return false;
         var style=catalog.emote(id).orElse(null);
         if(style==null||!emotes.play(player,style))return false;
         player.closeInventory();return true;
@@ -165,6 +166,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     public boolean playSpray(org.bukkit.entity.Player player,String id){
         var d=registry.find(id).orElse(null);var state=players.get(player.getUniqueId());
         if(d==null||d.slot()!=CosmeticRegistry.Slot.SPRAY||state==null||!player.hasPermission("vephilimcosmetic.use")||!player.hasPermission(d.permission())||!state.owned().contains(id))return false;
+        var hit=player.rayTraceBlocks(4);
+        if(hit==null||hit.getHitBlock()==null||!regionAllows(player.getLocation(),CosmeticRegistry.Slot.SPRAY)||!regionAllows(hit.getHitBlock().getLocation(),CosmeticRegistry.Slot.SPRAY))return false;
         var model=catalog.model(id).orElse(null);
         if(model==null||!sprays.place(player,model))return false;
         sprays.reveal(player,this);player.closeInventory();return true;
@@ -374,21 +377,39 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         try { store.save(id,state.snapshot()); storageFailures.remove(id); return true; }
         catch (IOException e) { storageFailures.add(id); getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
+    private final Map<UUID,Set<CosmeticRegistry.Slot>> regionViews=new HashMap<>();
+    private Set<CosmeticRegistry.Slot> blockedSlots(org.bukkit.Location location){
+        var rules=getConfig().getConfigurationSection("region-restrictions");
+        if(rules==null||rules.getKeys(false).isEmpty())return Set.of();
+        var regions=RegionHook.regions(location);
+        var blocked=java.util.EnumSet.noneOf(CosmeticRegistry.Slot.class);
+        for(String region:rules.getKeys(false)){
+            if(regions.isPresent()&&!regions.get().contains(region.toLowerCase(java.util.Locale.ROOT)))continue;
+            for(String slot:rules.getStringList(region)){
+                if(slot.equalsIgnoreCase("ALL"))blocked.addAll(java.util.EnumSet.allOf(CosmeticRegistry.Slot.class));
+                else try{blocked.add(CosmeticRegistry.Slot.valueOf(slot.toUpperCase(java.util.Locale.ROOT)));}catch(IllegalArgumentException ignored){}
+            }
+        }
+        return Set.copyOf(blocked);
+    }
+    private boolean regionAllows(org.bukkit.Location location,CosmeticRegistry.Slot slot){return !blockedSlots(location).contains(slot);}
     private final Map<UUID,Set<String>> permissionViews=new HashMap<>();
     private Set<String> allowedEquipped(org.bukkit.entity.Player player){
         var state=players.get(player.getUniqueId());
         if(state==null||!player.hasPermission("vephilimcosmetic.use"))return Set.of();
         var allowed=new HashSet<String>();
-        state.equipped().forEach((slot,id)->registry.find(id).filter(d->d.slot()==slot&&player.hasPermission(d.permission())).ifPresent(d->allowed.add(id)));
+        var blocked=blockedSlots(player.getLocation());
+        state.equipped().forEach((slot,id)->registry.find(id).filter(d->d.slot()==slot&&!blocked.contains(slot)&&player.hasPermission(d.permission())).ifPresent(d->allowed.add(id)));
         return Set.copyOf(allowed);
     }
     private void reconcilePermissions(){
         for(var player:getServer().getOnlinePlayers()){
             var allowed=allowedEquipped(player);
-            if(!allowed.equals(permissionViews.get(player.getUniqueId())))refresh(player);
+            if(!allowed.equals(permissionViews.get(player.getUniqueId()))||!blockedSlots(player.getLocation()).equals(regionViews.get(player.getUniqueId())))refresh(player);
         }
     }
     private void refresh(org.bukkit.entity.Player player) {
+        regionViews.put(player.getUniqueId(),blockedSlots(player.getLocation()));
         permissionViews.put(player.getUniqueId(),allowedEquipped(player));
         cancelPreview(player.getUniqueId());
         sprays.hide(player.getUniqueId());
@@ -399,7 +420,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         renderer.hideAll(player.getUniqueId());
         var state = players.get(player.getUniqueId());
         if (state == null || player.isDead() || !player.isOnline() || !player.hasPermission("vephilimcosmetic.use")) return;
-        state.equipped().forEach((slot,id) -> registry.find(id).filter(d -> d.slot() == slot && player.hasPermission(d.permission())).ifPresent(d ->
+        state.equipped().forEach((slot,id) -> registry.find(id).filter(d -> d.slot() == slot && permissionViews.get(player.getUniqueId()).contains(id) && player.hasPermission(d.permission())).ifPresent(d ->
             {
                 try {
                     if(catalog.trail(id).isPresent()){trails.show(player,catalog.trail(id).orElseThrow());}
@@ -420,6 +441,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         purchaseQuotes.remove(id);
+        regionViews.remove(id);
         permissionViews.remove(id);
         placeholderSnapshots.remove(id);
         packStatus.remove(id);
@@ -434,6 +456,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @Override public void onDisable() {
         purchaseQuotes.clear();
+        regionViews.clear();
         permissionViews.clear();
         unregisterPlaceholders.run();placeholderSnapshots.clear();
         for(var task:previews.values())task.cancel();previews.clear();
