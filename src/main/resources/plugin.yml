@@ -2,7 +2,7 @@ name: VephilimCosmetic
 version: 1.0.0-RC1
 main: id.vephilim.cosmetic.VephilimCosmetic
 api-version: '1.21.11'
-softdepend: [ItemsAdder, ModelEngine, LuckPerms, floodgate, PlaceholderAPI]
+softdepend: [ItemsAdder, ModelEngine, LuckPerms, floodgate, PlaceholderAPI, Vault]
 commands:
   cosmetic:
     description: Cosmetic status
