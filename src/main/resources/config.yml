@@ -1,0 +1,9 @@
+cosmetics:
+  demo_hat:
+    slot: HAT
+    material: GOLDEN_HELMET
+    permission: vephilimcosmetic.use
+  demo_backpack:
+    slot: BACKPACK
+    material: CHEST
+    permission: vephilimcosmetic.use
