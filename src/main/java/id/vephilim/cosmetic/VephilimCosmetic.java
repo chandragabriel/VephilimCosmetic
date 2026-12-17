@@ -9,6 +9,19 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
+    private RigLoader.Loaded wings;
+    private static final String WINGS_ID = "animated_wings";
+    private void loadWings() {
+        var path = getDataFolder().toPath().resolve("rigs/animated_wings/rig.json");
+        if (!java.nio.file.Files.isRegularFile(path)) return;
+        try {
+            var loaded = RigLoader.load(path, "kepak");
+            registry.register(new CosmeticRegistry.Definition(WINGS_ID, CosmeticRegistry.Slot.WINGS, "vephilimcosmetic.use"));
+            wings = loaded;
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(java.util.logging.Level.WARNING, "Animated wings unavailable", e);
+        }
+    }
     private final AnimationController animations = new AnimationController();
     public AnimationController animations() { return animations; }
     private final DisplayRenderer renderer = new DisplayRenderer();
@@ -21,6 +34,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         saveDefaultConfig();
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
+        loadWings();
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
@@ -68,7 +82,15 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         var state = players.get(player.getUniqueId());
         if (state == null || player.isDead() || !player.isOnline()) return;
         state.equipped().forEach((slot,id) -> registry.find(id).filter(d -> d.slot() == slot && player.hasPermission(d.permission())).ifPresent(d ->
-            catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,catalog.attachment(id)))));
+            {
+                try {
+                    if (WINGS_ID.equals(id) && wings != null) {
+                        animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
+                    } else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,catalog.attachment(id)));
+                } catch (RuntimeException e) {
+                    getLogger().log(java.util.logging.Level.WARNING,"Cannot render cosmetic "+id,e);
+                }
+            }));
     }
     @EventHandler public void join(PlayerJoinEvent event) { load(event.getPlayer().getUniqueId()); refresh(event.getPlayer()); }
     @EventHandler public void world(PlayerChangedWorldEvent event) { refresh(event.getPlayer()); }
