@@ -8,6 +8,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final CosmeticRegistry registry = new CosmeticRegistry();
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
+    private CosmeticCatalog catalog;
     private final DisplayRenderer renderer = new DisplayRenderer();
     public DisplayRenderer renderer() { return renderer; }
     public CosmeticRegistry registry() { return registry; }
@@ -16,13 +17,28 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         return Optional.ofNullable(players.get(id));
     }
     @Override public void onEnable() {
+        saveDefaultConfig();
+        catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
-        for (var player : getServer().getOnlinePlayers()) load(player.getUniqueId());
+        for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
-                sender.sendMessage("VephilimCosmetic RC1 | Registry: " + registry.size() + " | Rendering not implemented");
+                if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
+                var state = players.get(player.getUniqueId());
+                if (state == null) { sender.sendMessage("Cosmetic data unavailable"); return true; }
+                if (name.equals("cosmeticadmin") && sender.hasPermission("vephilimcosmetic.admin") && args.length == 2 && args[0].equalsIgnoreCase("grant")) {
+                    registry.find(args[1]).ifPresentOrElse(d -> { state.grant(d); save(player.getUniqueId()); sender.sendMessage("Granted "+d.id()); }, () -> sender.sendMessage("Unknown cosmetic"));
+                } else if (name.equals("cosmetic") && sender.hasPermission("vephilimcosmetic.use") && args.length == 2 && args[0].equalsIgnoreCase("equip")) {
+                    registry.find(args[1]).ifPresentOrElse(d -> {
+                        if (state.equip(d,player::hasPermission)) { refresh(player); save(player.getUniqueId()); sender.sendMessage("Equipped "+d.id()); }
+                        else sender.sendMessage("Not owned or permission denied");
+                    }, () -> sender.sendMessage("Unknown cosmetic"));
+                } else if (name.equals("cosmetic") && args.length == 1 && args[0].equalsIgnoreCase("clear")) {
+                    for (var slot : CosmeticRegistry.Slot.values()) state.unequip(slot);
+                    refresh(player); save(player.getUniqueId());
+                } else sender.sendMessage("/cosmetic equip <id> | /cosmetic clear | /cosmeticadmin grant <id>");
                 return true;
             });
         }
@@ -43,7 +59,18 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         try { store.save(id,state.snapshot()); return true; }
         catch (IOException e) { getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
-    @EventHandler public void join(PlayerJoinEvent event) { load(event.getPlayer().getUniqueId()); }
+    private void refresh(org.bukkit.entity.Player player) {
+        renderer.hideAll(player.getUniqueId());
+        var state = players.get(player.getUniqueId());
+        if (state == null || player.isDead() || !player.isOnline()) return;
+        state.equipped().forEach((slot,id) -> registry.find(id).filter(d -> d.slot() == slot && player.hasPermission(d.permission())).ifPresent(d ->
+            catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,Attachment.forSlot(slot)))));
+    }
+    @EventHandler public void join(PlayerJoinEvent event) { load(event.getPlayer().getUniqueId()); refresh(event.getPlayer()); }
+    @EventHandler public void world(PlayerChangedWorldEvent event) { refresh(event.getPlayer()); }
+    @EventHandler public void respawn(PlayerRespawnEvent event) {
+        getServer().getScheduler().runTask(this, () -> refresh(event.getPlayer()));
+    }
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         renderer.hideAll(id);
