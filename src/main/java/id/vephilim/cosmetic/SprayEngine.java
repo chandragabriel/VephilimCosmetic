@@ -23,7 +23,7 @@ public final class SprayEngine {
         loc.setYaw(yaw);loc.setPitch(0);
         hide(id);
         var display=p.getWorld().spawn(loc,ItemDisplay.class,e->{
-            e.setPersistent(false);e.setGravity(false);e.setInvulnerable(true);
+            e.addScoreboardTag("vephilimcosmetic:display");e.setPersistent(false);e.setGravity(false);e.setInvulnerable(true);
             e.setVisibleByDefault(false);
             e.setItemStack(item.clone());e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
             e.setTransformation(new Transformation(new Vector3f(),new Quaternionf(),new Vector3f(.8f,.8f,.02f),new Quaternionf()));
