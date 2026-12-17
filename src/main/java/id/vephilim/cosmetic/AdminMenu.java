@@ -25,7 +25,7 @@ public final class AdminMenu implements Listener {
     private void open(Player p,boolean diagnostics){
         if(!p.hasPermission("vephilimcosmetic.admin"))return;
         var m=new Menu(p.getUniqueId(),diagnostics);
-        m.inventory=Bukkit.createInventory(m,27,Component.text(diagnostics?"Admin | Diagnostics":"Vephilim | Admin",NamedTextColor.GOLD));
+        m.inventory=Bukkit.createInventory(m,27,Component.text(diagnostics?"Admin | Diagnostics":plugin.message("admin-title","Vephilim | Admin"),NamedTextColor.GOLD));
         for(int i=0;i<27;i++)m.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," "));
         if(diagnostics){
             m.inventory.setItem(10,icon(Material.BOOK,"Plugin",plugin.getPluginMeta().getVersion()));
@@ -162,11 +162,11 @@ public final class AdminMenu implements Listener {
     }
     private void confirm(Player p,UUID target,String cosmetic,boolean grant,int page){
         var m=new Confirm(p.getUniqueId(),target,cosmetic,grant,page);
-        m.inventory=Bukkit.createInventory(m,27,Component.text("Admin | Konfirmasi",NamedTextColor.GOLD));
+        m.inventory=Bukkit.createInventory(m,27,Component.text(plugin.message("confirm-title","Admin | Konfirmasi"),NamedTextColor.GOLD));
         var targetPlayer=Bukkit.getPlayer(target);
         m.inventory.setItem(13,icon(Material.PAPER,cosmetic==null?"Lepas semua kosmetik":grant?"Berikan "+cosmetic:"Cabut "+cosmetic,"Target: "+(targetPlayer==null?target.toString():targetPlayer.getName())));
-        m.inventory.setItem(11,icon(Material.LIME_CONCRETE,"Konfirmasi"));
-        m.inventory.setItem(15,icon(Material.RED_CONCRETE,"Batal"));
+        m.inventory.setItem(11,icon(Material.LIME_CONCRETE,plugin.message("confirm","Konfirmasi")));
+        m.inventory.setItem(15,icon(Material.RED_CONCRETE,plugin.message("cancel","Batal")));
         p.openInventory(m.inventory);
     }
     @EventHandler public void click(InventoryClickEvent e){
