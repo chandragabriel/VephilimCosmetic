@@ -181,6 +181,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         double price=getConfig().getDouble("cosmetics."+id+".price",-1);
         return Double.isFinite(price)&&price>0&&price<=1_000_000_000&&java.math.BigDecimal.valueOf(price).stripTrailingZeros().scale()<=2?OptionalDouble.of(price):OptionalDouble.empty();
     }
+    private PurchaseJournal purchaseJournal;
     private void purchaseCosmetic(org.bukkit.entity.Player player,CosmeticRegistry.Definition d,PlayerCosmetics state){
         UUID uuid=player.getUniqueId();
         var price=cosmeticPrice(d.id());
@@ -193,17 +194,22 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             purchaseQuotes.put(uuid,new PurchaseQuote(d.id(),amount,now+10_000_000_000L));
             player.sendMessage("Klik lagi dalam 10 detik untuk membeli "+d.id()+" seharga "+amount);return;
         }
+        PurchaseJournal.Entry entry;
+        try{entry=purchaseJournal.begin(uuid,d.id(),amount);}catch(IOException e){player.sendMessage("Transaksi terkunci; hubungi admin");getLogger().warning("Purchase journal: "+uuid+" "+e.getMessage());return;}
         var result=provider.transfer(player,amount,false);
         if(result!=VaultHook.Result.SUCCESS){
             if(result==VaultHook.Result.UNKNOWN){uncertainPurchases.add(uuid);getLogger().severe("Uncertain cosmetic withdrawal: "+uuid+" "+d.id()+" "+amount);}
+            if(result==VaultHook.Result.REJECTED)try{purchaseJournal.mark(entry,PurchaseJournal.Phase.REJECTED);}catch(IOException e){uncertainPurchases.add(uuid);}
             player.sendMessage("Pembayaran gagal atau belum dapat dikonfirmasi");return;
         }
+        try{purchaseJournal.mark(entry,PurchaseJournal.Phase.WITHDRAWN);}catch(IOException e){uncertainPurchases.add(uuid);player.sendMessage("Transaksi perlu pemeriksaan admin");return;}
         state.grant(d);
         if(!save(uuid)){
             state.revoke(d.id());
-            if(provider.transfer(player,amount,true)!=VaultHook.Result.SUCCESS){uncertainPurchases.add(uuid);getLogger().severe("Cosmetic refund requires manual reconciliation: "+uuid+" "+d.id()+" "+amount);}
+            uncertainPurchases.add(uuid);getLogger().severe("Cosmetic purchase requires manual reconciliation: "+entry.transaction());
             player.sendMessage("Penyimpanan gagal; hubungi admin jika saldo belum kembali");return;
         }
+        try{purchaseJournal.mark(entry,PurchaseJournal.Phase.COMPLETED);}catch(IOException e){uncertainPurchases.add(uuid);getLogger().severe("Purchase completion requires reconciliation: "+entry.transaction());}
         player.sendMessage("Kosmetik berhasil dibeli: "+d.id());
         getLogger().info("Cosmetic purchase: "+uuid+" "+d.id()+" "+amount);
     }
@@ -342,6 +348,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         for(var world:getServer().getWorlds())for(var entity:world.getEntitiesByClass(org.bukkit.entity.ItemDisplay.class))if(cosmeticEntity(entity))entity.remove();
         saveDefaultConfig();
+        purchaseJournal=new PurchaseJournal(getDataFolder().toPath().resolve("purchase-journal"));
         getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
         loadWings();
