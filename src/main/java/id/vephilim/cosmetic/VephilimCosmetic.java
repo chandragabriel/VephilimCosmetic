@@ -328,7 +328,14 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             return Result.SUCCESS;
         }
     };
+    private static boolean cosmeticEntity(org.bukkit.entity.Entity entity){return entity instanceof org.bukkit.entity.ItemDisplay&&entity.getScoreboardTags().contains("vephilimcosmetic:display");}
+    @EventHandler public void cosmeticDamage(org.bukkit.event.entity.EntityDamageEvent event){if(cosmeticEntity(event.getEntity()))event.setCancelled(true);}
+    @EventHandler public void cosmeticInteract(org.bukkit.event.player.PlayerInteractEntityEvent event){if(cosmeticEntity(event.getRightClicked()))event.setCancelled(true);}
+    @EventHandler public void cosmeticDeath(org.bukkit.event.entity.PlayerDeathEvent event){
+        var id=event.getEntity().getUniqueId();cancelPreview(id);sprays.hide(id);emotes.hide(id);auras.hide(id);trails.hide(id);animations.stopAll(id);renderer.hideAll(id);
+    }
     @Override public void onEnable() {
+        for(var world:getServer().getWorlds())for(var entity:world.getEntitiesByClass(org.bukkit.entity.ItemDisplay.class))if(cosmeticEntity(entity))entity.remove();
         saveDefaultConfig();
         getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
