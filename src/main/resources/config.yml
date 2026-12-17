@@ -14,3 +14,9 @@ cosmetics:
     radius: 0.8
     points: 6
     permission: vephilimcosmetic.use
+
+  demo_trail:
+    slot: TRAIL
+    particle: ELECTRIC_SPARK
+    points: 3
+    permission: vephilimcosmetic.use
