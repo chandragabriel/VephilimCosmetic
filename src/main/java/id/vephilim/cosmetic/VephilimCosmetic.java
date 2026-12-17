@@ -139,7 +139,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if((!player.hasPermission("vephilimcosmetic.use")&&!player.hasPermission("vephilimcosmetic.admin"))||!players.containsKey(player.getUniqueId())||player.isDead())return;
         var d=registry.find(id).orElse(null);if(d==null)return;
         var uuid=player.getUniqueId();
-        if(registry.find(id).map(d->d.slot()==CosmeticRegistry.Slot.SPRAY).orElse(false)){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
+        if(registry.find(id).map(definition->definition.slot()==CosmeticRegistry.Slot.SPRAY).orElse(false)){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
         if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
         refresh(player);
         try {
