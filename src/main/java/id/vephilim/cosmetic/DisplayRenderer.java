@@ -18,7 +18,7 @@ public final class DisplayRenderer implements AutoCloseable {
         Objects.requireNonNull(attachment);
         if(item == null || item.getType().isAir()) throw new IllegalArgumentException("Empty model");
         hide(player.getUniqueId(),slot);
-        ItemDisplay display = player.getWorld().spawn(position(player,attachment),ItemDisplay.class,e -> {
+        ItemDisplay display = player.getWorld().spawn(position(player,slot,attachment),ItemDisplay.class,e -> {
             e.setPersistent(false);
             e.setGravity(false);
             e.setInvulnerable(true);
@@ -32,11 +32,23 @@ public final class DisplayRenderer implements AutoCloseable {
         });
         active.put(new Key(player.getUniqueId(),slot),new Rendered(display,attachment));
     }
-    private static Location position(Player player,Attachment a) {
+    private static Location position(Player player,CosmeticRegistry.Slot slot,Attachment a) {
         Location l = player.getLocation();
-        double angle = Math.toRadians(l.getYaw());
-        l.add(a.x()*Math.cos(angle)-a.z()*Math.sin(angle),a.y(),a.x()*Math.sin(angle)+a.z()*Math.cos(angle));
-        l.setPitch(0);
+        boolean head = slot == CosmeticRegistry.Slot.HAT || slot == CosmeticRegistry.Slot.FACE;
+        boolean horizontal = player.isSwimming() || player.isGliding();
+        float yaw = head ? l.getYaw() : player.getBodyYaw();
+        float pitch = horizontal ? 90f : head ? l.getPitch() : 0f;
+        double angle = Math.toRadians(yaw);
+        double tilt = Math.toRadians(pitch);
+        double pivot = head ? 1.62 : 1.0;
+        double y = a.y()-pivot;
+        double z = a.z();
+        double localY = y*Math.cos(tilt)-z*Math.sin(tilt);
+        double localZ = y*Math.sin(tilt)+z*Math.cos(tilt);
+        double height = horizontal ? .45 : pivot-(player.isSneaking() ? .25 : 0);
+        l.add(a.x()*Math.cos(angle)-localZ*Math.sin(angle),height+localY,a.x()*Math.sin(angle)+localZ*Math.cos(angle));
+        l.setYaw(yaw);
+        l.setPitch(pitch);
         return l;
     }
     public void tick() {
@@ -49,7 +61,10 @@ public final class DisplayRenderer implements AutoCloseable {
             if(player == null || player.isDead() || !rendered.entity().isValid() || !player.getWorld().equals(rendered.entity().getWorld())) {
                 rendered.entity().remove(); iterator.remove(); continue;
             }
-            rendered.entity().teleport(position(player,rendered.attachment()));
+            Location target = position(player,entry.getKey().slot(),rendered.attachment());
+            Location current = rendered.entity().getLocation();
+            if(current.distanceSquared(target)>0.0001 || Math.abs(current.getYaw()-target.getYaw())>0.5 || Math.abs(current.getPitch()-target.getPitch())>0.5)
+                rendered.entity().teleport(target);
         }
     }
     public void hide(UUID player,CosmeticRegistry.Slot slot) {
