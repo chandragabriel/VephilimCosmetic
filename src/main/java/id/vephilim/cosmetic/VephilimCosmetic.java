@@ -303,6 +303,31 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             if(expansion.register()){unregisterPlaceholders=()->expansion.unregister();getLogger().info("PlaceholderAPI integration ready");}
         }catch(RuntimeException|LinkageError e){getLogger().warning("PlaceholderAPI unavailable: "+e.getMessage());}
     }
+    private final CosmeticApi cosmeticApi=new CosmeticApi(){
+        public Optional<PlayerDataStore.Snapshot> snapshot(UUID id){
+            if(!org.bukkit.Bukkit.isPrimaryThread())throw new IllegalStateException("Main thread required");
+            return playerState(id).map(PlayerCosmetics::snapshot);
+        }
+        public Result change(UUID id,String cosmetic,Action action){
+            if(!org.bukkit.Bukkit.isPrimaryThread())throw new IllegalStateException("Main thread required");
+            var p=getServer().getPlayer(id);var state=players.get(id);var d=registry.find(cosmetic).orElse(null);
+            if(!isEnabled()||p==null||state==null||d==null||storageFailures.contains(id))return Result.UNAVAILABLE;
+            var before=state.snapshot();
+            switch(action){
+                case GRANT -> state.grant(d);
+                case REVOKE -> state.revoke(cosmetic);
+                case EQUIP -> {
+                    if(!p.hasPermission("vephilimcosmetic.use")||!characterAllows(p,cosmetic)||!regionAllows(p.getLocation(),d.slot())||!state.equip(d,p::hasPermission))return Result.DENIED;
+                }
+                case UNEQUIP -> {if(cosmetic.equals(state.equipped().get(d.slot())))state.unequip(d.slot());}
+            }
+            if(before.equals(state.snapshot()))return Result.UNCHANGED;
+            if(!save(id)){players.put(id,PlayerCosmetics.restore(before));return Result.STORAGE_FAILURE;}
+            refresh(p);
+            getServer().getPluginManager().callEvent(new CosmeticChangeEvent(id,cosmetic,action));
+            return Result.SUCCESS;
+        }
+    };
     @Override public void onEnable() {
         saveDefaultConfig();
         getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
@@ -325,6 +350,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
         updatePlaceholderSnapshots();
         hookPlaceholders();
+        getServer().getServicesManager().register(CosmeticApi.class,cosmeticApi,this,org.bukkit.plugin.ServicePriority.Normal);
         getServer().getScheduler().runTaskTimer(this,this::reconcilePermissions,20L,20L);
         getLogger().info("Permission provider: "+(getServer().getPluginManager().isPluginEnabled("LuckPerms")?"LuckPerms via Bukkit":"Bukkit"));
         getServer().getScheduler().runTaskTimer(this,this::updatePlaceholderSnapshots,20L,20L);
@@ -486,6 +512,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
+        getServer().getServicesManager().unregisterAll(this);
         purchaseQuotes.clear();
         platforms.clear();
         regionViews.clear();
