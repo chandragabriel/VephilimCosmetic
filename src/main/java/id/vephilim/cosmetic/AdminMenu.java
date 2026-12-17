@@ -36,7 +36,7 @@ public final class AdminMenu implements Listener {
         }else{
             m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
             m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Click to inspect cosmetic catalog"));
-            m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Coming in RC5.3"));
+            m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Click to scan imported-rigs"));
             m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Coming in RC5.4"));
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
             m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
@@ -107,7 +107,29 @@ public final class AdminMenu implements Listener {
         m.inventory.setItem(50,icon(Material.CLOCK,"Refresh","Registered: "+defs.size()));
         p.openInventory(m.inventory);
     }
+    private static final class Imports implements InventoryHolder {
+        final UUID owner;final int page;Inventory inventory;final Map<Integer,String> ids=new HashMap<>();
+        Imports(UUID owner,int page){this.owner=owner;this.page=page;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private void imports(Player p,int page){
+        var list=plugin.importCandidates();page=Math.max(0,Math.min(page,Math.max(0,(list.size()-1)/45)));
+        var m=new Imports(p.getUniqueId(),page);m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Import Wings",NamedTextColor.GOLD));
+        for(int i=0;i<45&&page*45+i<list.size();i++){
+            String id=list.get(page*45+i);boolean registered=plugin.registry().find(id).isPresent();
+            m.inventory.setItem(i,icon(registered?Material.LIME_DYE:Material.PAPER,id,registered?"Registered / ID in use":"Click to validate and register"));if(!registered)m.ids.put(i,id);
+        }
+        m.inventory.setItem(45,icon(Material.ARROW,"Previous"));m.inventory.setItem(49,icon(Material.BARRIER,"Back"));m.inventory.setItem(50,icon(Material.CLOCK,"Rescan"));m.inventory.setItem(53,icon(Material.ARROW,"Next"));p.openInventory(m.inventory);
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof Imports im){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!im.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
+            int slot=e.getRawSlot();Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=im.inventory)return;
+                if(slot==49)open(p);else if(slot==45)imports(p,im.page-1);else if(slot==53)imports(p,im.page+1);else if(slot==50)imports(p,im.page);else if(im.ids.containsKey(slot)){p.sendMessage(plugin.importRig(p,im.ids.get(slot)));imports(p,im.page);}
+            });return;
+        }
         if(e.getView().getTopInventory().getHolder() instanceof CatalogMenu cm){
             e.setCancelled(true);
             if(!(e.getWhoClicked() instanceof Player p)||!cm.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
@@ -147,9 +169,10 @@ public final class AdminMenu implements Listener {
             if(slot==22){if(m.diagnostics)open(p);else p.closeInventory();}
             else if(!m.diagnostics&&slot==10)players(p,0);
             else if(!m.diagnostics&&slot==11)catalog(p,0);
+            else if(!m.diagnostics&&slot==12)imports(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports)e.setCancelled(true);}
 }
