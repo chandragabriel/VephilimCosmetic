@@ -20,7 +20,7 @@ public final class DisplayRenderer implements AutoCloseable {
         if(item == null || item.getType().isAir()) throw new IllegalArgumentException("Empty model");
         hide(player.getUniqueId(),slot);
         ItemDisplay display = player.getWorld().spawn(position(player,slot,attachment,balloonPhase),ItemDisplay.class,e -> {
-            e.setPersistent(false);
+            e.addScoreboardTag("vephilimcosmetic:display");e.setPersistent(false);
             e.setGravity(false);
             e.setInvulnerable(true);
             e.setItemStack(item.clone());
