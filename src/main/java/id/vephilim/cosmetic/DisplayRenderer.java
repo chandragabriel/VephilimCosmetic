@@ -9,6 +9,7 @@ import org.joml.Quaternionf;
 public final class DisplayRenderer implements AutoCloseable {
     private record Key(UUID player,CosmeticRegistry.Slot slot) {}
     private record Rendered(ItemDisplay entity,Attachment attachment) {}
+    private double balloonPhase;
     private final Map<Key,Rendered> active = new HashMap<>();
     private static void mainThread() {
         if(!Bukkit.isPrimaryThread()) throw new IllegalStateException("Main thread required");
@@ -18,7 +19,7 @@ public final class DisplayRenderer implements AutoCloseable {
         Objects.requireNonNull(attachment);
         if(item == null || item.getType().isAir()) throw new IllegalArgumentException("Empty model");
         hide(player.getUniqueId(),slot);
-        ItemDisplay display = player.getWorld().spawn(position(player,slot,attachment),ItemDisplay.class,e -> {
+        ItemDisplay display = player.getWorld().spawn(position(player,slot,attachment,balloonPhase),ItemDisplay.class,e -> {
             e.setPersistent(false);
             e.setGravity(false);
             e.setInvulnerable(true);
@@ -32,8 +33,13 @@ public final class DisplayRenderer implements AutoCloseable {
         });
         active.put(new Key(player.getUniqueId(),slot),new Rendered(display,attachment));
     }
-    private static Location position(Player player,CosmeticRegistry.Slot slot,Attachment a) {
+    private static Location position(Player player,CosmeticRegistry.Slot slot,Attachment a,double phase) {
         Location l = player.getLocation();
+        if(slot==CosmeticRegistry.Slot.BALLOON){
+            double angle=Math.toRadians(player.getBodyYaw());
+            l.add(a.x()*Math.cos(angle)-a.z()*Math.sin(angle),a.y()+.12*Math.sin(phase),a.x()*Math.sin(angle)+a.z()*Math.cos(angle));
+            l.setYaw(player.getBodyYaw());l.setPitch(0);return l;
+        }
         boolean head = slot == CosmeticRegistry.Slot.HAT || slot == CosmeticRegistry.Slot.FACE;
         boolean horizontal = player.isSwimming() || player.isGliding();
         float yaw = head ? l.getYaw() : player.getBodyYaw();
@@ -53,6 +59,7 @@ public final class DisplayRenderer implements AutoCloseable {
     }
     public void tick() {
         mainThread();
+        balloonPhase=(balloonPhase+.15)%(2*Math.PI);
         var iterator = active.entrySet().iterator();
         while(iterator.hasNext()) {
             var entry = iterator.next();
@@ -61,7 +68,7 @@ public final class DisplayRenderer implements AutoCloseable {
             if(player == null || player.isDead() || !rendered.entity().isValid() || !player.getWorld().equals(rendered.entity().getWorld())) {
                 rendered.entity().remove(); iterator.remove(); continue;
             }
-            Location target = position(player,entry.getKey().slot(),rendered.attachment());
+            Location target = position(player,entry.getKey().slot(),rendered.attachment(),balloonPhase);
             Location current = rendered.entity().getLocation();
             if(current.distanceSquared(target)>0.0001 || Math.abs(current.getYaw()-target.getYaw())>0.5 || Math.abs(current.getPitch()-target.getPitch())>0.5)
                 rendered.entity().teleport(target);
