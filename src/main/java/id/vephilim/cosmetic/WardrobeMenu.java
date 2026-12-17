@@ -37,7 +37,7 @@ public final class WardrobeMenu implements Listener {
         for(int i=0;i<45&&page*45+i<defs.size();i++){
             var d=defs.get(page*45+i);boolean owned=state.owned().contains(d.id());
             boolean equipped=d.id().equals(state.equipped().get(d.slot()));
-            boolean allowed=player.hasPermission(d.permission());
+            boolean allowed=player.hasPermission(d.permission())&&plugin.characterAllows(player,d.id());
             Material material=!owned||!allowed?Material.GRAY_DYE:equipped?Material.LIME_DYE:Material.NAME_TAG;
             menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki",!owned&&allowed&&plugin.cosmeticPrice(d.id()).isPresent()?"Klik kiri: beli "+plugin.cosmeticPrice(d.id()).getAsDouble():d.slot()==CosmeticRegistry.Slot.SPRAY?"Klik kiri: gunakan spray":d.slot()==CosmeticRegistry.Slot.EMOTE?"Klik kiri: gunakan emote":"Klik kiri: pasang/lepas",d.slot()==CosmeticRegistry.Slot.EMOTE?"Cooldown 5 detik":"Klik kanan: preview"));
             menu.ids.put(i,d.id());
