@@ -11,6 +11,16 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    private final Set<UUID> storageFailures=new HashSet<>();
+    public int storageFailureCount(){return storageFailures.size();}
+    public int loadedPlayerCount(){return players.size();}
+    public int previewCount(){return previews.size();}
+    public int importedCount(){return imported.size()+(wings==null?0:1);}
+    public int invalidTransformCount(){
+        int count=0;
+        for(var d:registry.all())try{editableTransform(d.id());}catch(RuntimeException e){count++;}
+        return count;
+    }
     public Optional<Attachment> editableTransform(String id){
         if(catalog.model(id).isEmpty())return Optional.empty();
         var base=catalog.attachment(id);var path="transform-overrides."+id+".";
@@ -189,14 +199,14 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private void load(UUID id) {
         if (players.containsKey(id)) return;
-        try { players.put(id, PlayerCosmetics.restore(store.load(id))); }
-        catch (IOException e) { getLogger().log(java.util.logging.Level.SEVERE,"Player cosmetics unavailable: "+id,e); }
+        try { players.put(id, PlayerCosmetics.restore(store.load(id))); storageFailures.remove(id); }
+        catch (IOException e) { storageFailures.add(id); getLogger().log(java.util.logging.Level.SEVERE,"Player cosmetics unavailable: "+id,e); }
     }
     private boolean save(UUID id) {
         var state = players.get(id);
         if (state == null) return true;
-        try { store.save(id,state.snapshot()); return true; }
-        catch (IOException e) { getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
+        try { store.save(id,state.snapshot()); storageFailures.remove(id); return true; }
+        catch (IOException e) { storageFailures.add(id); getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
     private void refresh(org.bukkit.entity.Player player) {
         cancelPreview(player.getUniqueId());
