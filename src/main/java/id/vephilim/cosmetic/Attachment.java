@@ -14,6 +14,7 @@ public record Attachment(float x,float y,float z,float pitch,float yaw,float rol
             case HAND -> new Attachment(-.38f,1.05f,0,0,0,0,1);
             case BALLOON -> new Attachment(.65f,2.65f,-.35f,0,0,0,.65f);
             case PET -> new Attachment(.85f,.45f,-.75f,0,0,0,.55f);
+            case SPRAY -> new Attachment(0,1,0,0,0,0,1);
             default -> throw new IllegalArgumentException("Unsupported display slot");
         };
     }
