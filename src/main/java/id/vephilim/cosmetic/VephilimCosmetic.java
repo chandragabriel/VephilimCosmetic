@@ -11,6 +11,13 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private PresetStore presets;
+    public Optional<org.bukkit.inventory.ItemStack> wardrobeIcon(String id){
+        if(WINGS_ID.equals(id)&&wings!=null)return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
+        return catalog.model(id);
+    }
+    public String presetStatus(UUID id,int index){
+        try{return presets.load(id,index).size()+" kosmetik tersimpan";}catch(IOException e){return "Kosong atau tidak tersedia";}
+    }
     public void preset(org.bukkit.entity.Player player,int index,boolean savePreset){
         if(!player.hasPermission("vephilimcosmetic.use")||index<1||index>5)return;
         var id=player.getUniqueId();var state=players.get(id);if(state==null)return;
