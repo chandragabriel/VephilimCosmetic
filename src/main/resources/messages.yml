@@ -1,0 +1,22 @@
+language: id
+prefix: '[VephilimCosmetic] '
+id:
+  denied: 'Akses ditolak.'
+  storage-failed: 'Penyimpanan gagal.'
+  unavailable: 'Data kosmetik tidak tersedia.'
+  reload: 'Pesan berhasil dimuat ulang.'
+  reload-failed: 'Konfigurasi pesan tidak valid.'
+  admin-title: 'Vephilim | Admin'
+  confirm-title: 'Admin | Konfirmasi'
+  confirm: 'Konfirmasi'
+  cancel: 'Batal'
+en:
+  denied: 'Permission denied.'
+  storage-failed: 'Storage failed.'
+  unavailable: 'Cosmetic data unavailable.'
+  reload: 'Messages reloaded.'
+  reload-failed: 'Invalid message configuration.'
+  admin-title: 'Vephilim | Admin'
+  confirm-title: 'Admin | Confirmation'
+  confirm: 'Confirm'
+  cancel: 'Cancel'
