@@ -31,5 +31,6 @@ public final class AnimationController implements AutoCloseable {
             if(p==null||p.isDead()||!s.display().update(root(p,s.attachment()),s.clock().advance(.1))){s.display().close();iterator.remove();}
         }
     }
+    public int activeCount(){mainThread();return sessions.size();}
     @Override public void close(){mainThread();for(var s:sessions.values())s.display().close();sessions.clear();}
 }
