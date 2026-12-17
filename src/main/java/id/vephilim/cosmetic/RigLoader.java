@@ -27,9 +27,10 @@ public final class RigLoader {
                 meta.setItemModel(Objects.requireNonNull(NamespacedKey.fromString(b.get("model").getAsString())));
                 item.setItemMeta(meta);models.put(id,item);
             }
+            if(bones.isEmpty())throw new IllegalArgumentException("Empty rig");
             var rig=new BoneRig(bones);
             for(var value:root.getAsJsonArray("animations")){
-                var a=value.getAsJsonObject();if(!a.get("name").getAsString().equals(animation))continue;
+                var a=value.getAsJsonObject();if(animation!=null&&!a.get("name").getAsString().equals(animation))continue;
                 Map<String,List<AnimationClip.Keyframe>> tracks=new HashMap<>();
                 var raw=a.getAsJsonObject("tracks");
                 if(!scales.keySet().containsAll(raw.keySet()))throw new IllegalArgumentException("Unknown bone");
