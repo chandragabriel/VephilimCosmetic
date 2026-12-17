@@ -11,7 +11,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
-    public String cosmeticType(String id){return WINGS_ID.equals(id)&&wings!=null?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
+    public String cosmeticType(String id){return (WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))?"Animated rig":catalog.model(id).isPresent()?"Static model":"Unavailable";}
     public long onlineOwners(String id){return getServer().getOnlinePlayers().stream().filter(p->{var s=players.get(p.getUniqueId());return s!=null&&s.owned().contains(id);}).count();}
     public boolean managePlayer(org.bukkit.entity.Player admin,UUID target,String cosmetic,boolean grant){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return false;
@@ -24,7 +24,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private PresetStore presets;
     public Optional<org.bukkit.inventory.ItemStack> wardrobeIcon(String id){
-        if(WINGS_ID.equals(id)&&wings!=null)return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
+        if(WINGS_ID.equals(id)&&wings!=null||imported.containsKey(id))return Optional.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.ELYTRA));
         return catalog.model(id);
     }
     public String presetStatus(UUID id,int index){
@@ -56,6 +56,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         try {
             renderer.hide(uuid,d.slot());animations.stop(uuid,d.slot());
             if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
+            else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());}
             else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),catalog.attachment(id));}
             previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
             player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
@@ -70,6 +71,31 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             else if(!state.equip(d,player::hasPermission)) {player.sendMessage("Cosmetic locked");return;}
             refresh(player);save(player.getUniqueId());
         });
+    }
+    private final Map<String,RigLoader.Loaded> imported=new HashMap<>();
+    private java.nio.file.Path importRoot(){return getDataFolder().toPath().resolve("imported-rigs");}
+    public List<String> importCandidates(){
+        try{
+            java.nio.file.Files.createDirectories(importRoot());
+            try(var stream=java.nio.file.Files.list(importRoot())){
+                return stream.filter(p->java.nio.file.Files.isDirectory(p,java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    .map(p->p.getFileName().toString()).filter(id->id.matches("[a-z0-9_-]{1,64}")).sorted().limit(256).toList();
+            }
+        }catch(IOException e){getLogger().warning("Cannot list imported rigs: "+e.getMessage());return List.of();}
+    }
+    public String importRig(org.bukkit.entity.Player admin,String id){
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
+        return registerRig(id);
+    }
+    private String registerRig(String id){
+        if(!id.matches("[a-z0-9_-]{1,64}")||registry.find(id).isPresent())return "Invalid or duplicate ID";
+        try{
+            var root=importRoot().toRealPath();var file=root.resolve(id).resolve("rig.json");
+            if(!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!file.toRealPath().startsWith(root))return "Missing or invalid rig.json";
+            var loaded=RigLoader.load(file,"kepak");
+            registry.register(new CosmeticRegistry.Definition(id,CosmeticRegistry.Slot.WINGS,"vephilimcosmetic.use"));
+            imported.put(id,loaded);return "Registered "+id;
+        }catch(IOException|RuntimeException e){getLogger().warning("Rig import failed for "+id+": "+e.getMessage());return "Invalid rig or animation; check console";}
     }
     private RigLoader.Loaded wings;
     private static final String WINGS_ID = "animated_wings";
@@ -97,6 +123,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         saveDefaultConfig();
         catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
         loadWings();
+        for(String id:importCandidates())getLogger().info(registerRig(id));
         presets=new PresetStore(getDataFolder().toPath().resolve("presets"));
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
@@ -159,7 +186,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 try {
                     if (WINGS_ID.equals(id) && wings != null) {
                         animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
-                    } else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,catalog.attachment(id)));
+                    } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,catalog.attachment(id)));
                 } catch (RuntimeException e) {
                     getLogger().log(java.util.logging.Level.WARNING,"Cannot render cosmetic "+id,e);
                 }
