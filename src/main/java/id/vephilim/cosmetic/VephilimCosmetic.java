@@ -10,6 +10,21 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
+    private final Map<UUID,org.bukkit.scheduler.BukkitTask> previews=new HashMap<>();
+    private void cancelPreview(UUID id){var task=previews.remove(id);if(task!=null)task.cancel();}
+    public void previewCosmetic(org.bukkit.entity.Player player,String id){
+        if(!player.hasPermission("vephilimcosmetic.use")||!players.containsKey(player.getUniqueId())||player.isDead())return;
+        var d=registry.find(id).orElse(null);if(d==null)return;
+        var uuid=player.getUniqueId();
+        refresh(player);
+        try {
+            renderer.hide(uuid,d.slot());animations.stop(uuid,d.slot());
+            if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
+            else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),catalog.attachment(id));}
+            previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
+            player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
+        }catch(RuntimeException e){refresh(player);getLogger().log(java.util.logging.Level.WARNING,"Preview failed",e);}
+    }
     public void toggleCosmetic(org.bukkit.entity.Player player,String id) {
         if (!player.hasPermission("vephilimcosmetic.use")) return;
         var state=players.get(player.getUniqueId());
@@ -91,6 +106,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         catch (IOException e) { getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
     private void refresh(org.bukkit.entity.Player player) {
+        cancelPreview(player.getUniqueId());
         animations.stopAll(player.getUniqueId());
         renderer.hideAll(player.getUniqueId());
         var state = players.get(player.getUniqueId());
@@ -113,11 +129,13 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        cancelPreview(id);
         animations.stopAll(id);
         renderer.hideAll(id);
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
+        for(var task:previews.values())task.cancel();previews.clear();
         animations.close();
         renderer.close();
         if (store != null) for (UUID id : List.copyOf(players.keySet())) save(id);
