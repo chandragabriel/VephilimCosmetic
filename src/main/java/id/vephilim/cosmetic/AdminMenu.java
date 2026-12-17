@@ -148,7 +148,7 @@ public final class AdminMenu implements Listener {
         Registration(UUID owner){this.owner=owner;}
         public Inventory getInventory(){return inventory;}
     }
-    private static final CosmeticRegistry.Slot[] REGISTER_SLOTS={CosmeticRegistry.Slot.HAT,CosmeticRegistry.Slot.FACE,CosmeticRegistry.Slot.BACKPACK,CosmeticRegistry.Slot.WINGS,CosmeticRegistry.Slot.HAND};
+    private static final CosmeticRegistry.Slot[] REGISTER_SLOTS={CosmeticRegistry.Slot.HAT,CosmeticRegistry.Slot.FACE,CosmeticRegistry.Slot.BACKPACK,CosmeticRegistry.Slot.WINGS,CosmeticRegistry.Slot.HAND,CosmeticRegistry.Slot.BALLOON};
     private void registration(Player p){
         var m=new Registration(p.getUniqueId());m.inventory=Bukkit.createInventory(m,27,Component.text("Register | ItemsAdder",NamedTextColor.GOLD));
         for(int i=0;i<REGISTER_SLOTS.length;i++)m.inventory.setItem(11+i,icon(Material.NAME_TAG,REGISTER_SLOTS[i].name(),"Click to prepare registration"));
