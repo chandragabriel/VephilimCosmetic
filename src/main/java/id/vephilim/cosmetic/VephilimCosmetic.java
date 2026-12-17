@@ -11,6 +11,38 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    private final Map<UUID,String> packStatus=new HashMap<>();
+    private final Set<String> missingModels=new HashSet<>();
+    private boolean itemsAdderReloadHook;
+    public int missingModelCount(){return missingModels.size();}
+    public boolean itemsAdderReloadHook(){return itemsAdderReloadHook;}
+    public long loadedPackPlayers(){return packStatus.values().stream().filter("SUCCESSFULLY_LOADED"::equals).count();}
+    private void syncItemsAdder(boolean force){
+        var ids=catalog.customIds();var missing=new HashSet<String>();
+        for(String id:ids)if(catalog.model(id).isEmpty())missing.add(id);
+        var changed=new HashSet<String>(missingModels);changed.addAll(missing);
+        var same=new HashSet<String>(missingModels);same.retainAll(missing);changed.removeAll(same);
+        missingModels.clear();missingModels.addAll(missing);
+        if(force)changed.addAll(ids);
+        if(changed.isEmpty())return;
+        for(var p:getServer().getOnlinePlayers()){
+            var state=players.get(p.getUniqueId());
+            if(state!=null&&state.equipped().values().stream().anyMatch(changed::contains))refresh(p);
+        }
+    }
+    private void hookItemsAdderReload(){
+        var ia=getServer().getPluginManager().getPlugin("ItemsAdder");
+        if(ia==null||!ia.isEnabled())return;
+        try{
+            var type=Class.forName("dev.lone.itemsadder.api.Events.ItemsAdderLoadDataEvent",false,ia.getClass().getClassLoader()).asSubclass(Event.class);
+            getServer().getPluginManager().registerEvent(type,this,EventPriority.MONITOR,(listener,event)->getServer().getScheduler().runTaskLater(this,()->syncItemsAdder(true),2L),this);
+            itemsAdderReloadHook=true;
+        }catch(ReflectiveOperationException|LinkageError|RuntimeException e){getLogger().info("ItemsAdder reload event unavailable; periodic model checks enabled");}
+    }
+    @EventHandler public void resourcePack(PlayerResourcePackStatusEvent event){
+        var p=event.getPlayer();packStatus.put(p.getUniqueId(),event.getStatus().name());
+        if(event.getStatus().name().equals("SUCCESSFULLY_LOADED"))getServer().getScheduler().runTask(this,()->{if(p.isOnline())refresh(p);});
+    }
     public String registerItemsAdder(org.bukkit.entity.Player admin,String id,CosmeticRegistry.Slot slot,String custom){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
         if(!id.matches("[a-z0-9_-]{1,64}")||registry.find(id).isPresent()||getConfig().contains("cosmetics."+id))return "Invalid or duplicate cosmetic ID";
@@ -183,6 +215,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
         getServer().getScheduler().runTaskTimer(this, animations::tick, 2L, 2L);
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
+        hookItemsAdderReload();
+        getServer().getScheduler().runTaskTimer(this,()->syncItemsAdder(false),40L,200L);
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
@@ -241,7 +275,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 try {
                     if (WINGS_ID.equals(id) && wings != null) {
                         animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
-                    } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,catalog.attachment(id)));
+                    } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,editableTransform(id).orElseThrow()));
                 } catch (RuntimeException e) {
                     getLogger().log(java.util.logging.Level.WARNING,"Cannot render cosmetic "+id,e);
                 }
@@ -254,6 +288,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @EventHandler public void quit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
+        packStatus.remove(id);
         cancelPreview(id);
         animations.stopAll(id);
         renderer.hideAll(id);
