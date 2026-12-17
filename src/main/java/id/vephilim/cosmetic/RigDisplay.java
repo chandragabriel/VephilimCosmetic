@@ -6,6 +6,7 @@ import org.bukkit.inventory.ItemStack;
 import org.joml.Matrix4f;
 public final class RigDisplay implements AutoCloseable {
     private final Map<String,ItemDisplay> entities=new LinkedHashMap<>();
+    private final Map<String,Matrix4f> previous=new HashMap<>();
     private final BoneRig rig;
     private final AnimationClip clip;
     private static void mainThread(){if(!Bukkit.isPrimaryThread())throw new IllegalStateException("Main thread required");}
@@ -35,10 +36,15 @@ public final class RigDisplay implements AutoCloseable {
         for(var entry:entities.entrySet()){
             var entity=entry.getValue();
             if(!entity.getLocation().equals(root)&&!entity.teleport(root)){close();return false;}
-            entity.setInterpolationDelay(0);
-            entity.setTransformationMatrix(new Matrix4f(poses.get(entry.getKey())));
+            var pose=poses.get(entry.getKey());
+            var last=previous.get(entry.getKey());
+            if(last==null||!last.equals(pose,0.0001f)){
+                entity.setInterpolationDelay(0);
+                entity.setTransformationMatrix(new Matrix4f(pose));
+                previous.put(entry.getKey(),new Matrix4f(pose));
+            }
         }
         return true;
     }
-    @Override public void close(){mainThread();for(var entity:entities.values())entity.remove();entities.clear();}
+    @Override public void close(){mainThread();for(var entity:entities.values())entity.remove();entities.clear();previous.clear();}
 }
