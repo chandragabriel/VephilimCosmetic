@@ -239,6 +239,31 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if (!org.bukkit.Bukkit.isPrimaryThread()) throw new IllegalStateException("Main thread required");
         return Optional.ofNullable(players.get(id));
     }
+    private final java.util.concurrent.ConcurrentMap<UUID,PlayerDataStore.Snapshot> placeholderSnapshots=new java.util.concurrent.ConcurrentHashMap<>();
+    private Runnable unregisterPlaceholders=()->{};
+    public String placeholderValue(UUID id,String param){
+        var snapshot=placeholderSnapshots.get(id);
+        String key=param.toLowerCase(java.util.Locale.ROOT);
+        if(key.equals("owned_count"))return Integer.toString(snapshot==null?0:snapshot.owned().size());
+        if(key.equals("equipped_count"))return Integer.toString(snapshot==null?0:snapshot.equipped().size());
+        if(key.startsWith("owns_"))return Boolean.toString(snapshot!=null&&snapshot.owned().contains(key.substring(5)));
+        if(key.startsWith("equipped_")){
+            try{var slot=CosmeticRegistry.Slot.valueOf(key.substring(9).toUpperCase(java.util.Locale.ROOT));return snapshot==null?"":snapshot.equipped().getOrDefault(slot,"");}
+            catch(IllegalArgumentException e){return null;}
+        }
+        return null;
+    }
+    private void updatePlaceholderSnapshots(){
+        placeholderSnapshots.keySet().retainAll(players.keySet());
+        players.forEach((id,state)->placeholderSnapshots.put(id,state.snapshot()));
+    }
+    private void hookPlaceholders(){
+        if(!getServer().getPluginManager().isPluginEnabled("PlaceholderAPI"))return;
+        try{
+            var expansion=new CosmeticExpansion(this);
+            if(expansion.register()){unregisterPlaceholders=()->expansion.unregister();getLogger().info("PlaceholderAPI integration ready");}
+        }catch(RuntimeException|LinkageError e){getLogger().warning("PlaceholderAPI unavailable: "+e.getMessage());}
+    }
     @Override public void onEnable() {
         saveDefaultConfig();
         getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
@@ -259,6 +284,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
         getServer().getScheduler().runTaskTimer(this, animations::tick, 2L, 2L);
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
+        updatePlaceholderSnapshots();
+        hookPlaceholders();
+        getServer().getScheduler().runTaskTimer(this,this::updatePlaceholderSnapshots,20L,20L);
         hookItemsAdderReload();
         getServer().getScheduler().runTaskTimer(this,()->syncItemsAdder(false),40L,200L);
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
@@ -351,6 +379,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if (save(id)) players.remove(id);
     }
     @Override public void onDisable() {
+        unregisterPlaceholders.run();placeholderSnapshots.clear();
         for(var task:previews.values())task.cancel();previews.clear();
         sprays.close();
         emotes.close();
