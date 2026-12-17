@@ -39,7 +39,7 @@ public final class WardrobeMenu implements Listener {
             boolean equipped=d.id().equals(state.equipped().get(d.slot()));
             boolean allowed=player.hasPermission(d.permission());
             Material material=!owned||!allowed?Material.GRAY_DYE:equipped?Material.LIME_DYE:Material.NAME_TAG;
-            menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki",d.slot()==CosmeticRegistry.Slot.EMOTE?"Klik kiri: gunakan emote":"Klik kiri: pasang/lepas",d.slot()==CosmeticRegistry.Slot.EMOTE?"Cooldown 5 detik":"Klik kanan: preview"));
+            menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki",d.slot()==CosmeticRegistry.Slot.SPRAY?"Klik kiri: gunakan spray":d.slot()==CosmeticRegistry.Slot.EMOTE?"Klik kiri: gunakan emote":"Klik kiri: pasang/lepas",d.slot()==CosmeticRegistry.Slot.EMOTE?"Cooldown 5 detik":"Klik kanan: preview"));
             menu.ids.put(i,d.id());
         }
         for(int i=45;i<54;i++)menu.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," ",NamedTextColor.GRAY));
@@ -124,7 +124,7 @@ public final class WardrobeMenu implements Listener {
             if(slot==47){openCategories(p,menu.ownedOnly);return;}
             if(slot==51){open(p,0,menu.category,!menu.ownedOnly);return;}
             if(slot==53){open(p,menu.page+1,menu.category,menu.ownedOnly);return;}
-            String id=menu.ids.get(slot);if(id!=null){plugin.toggleCosmetic(p,id);if(plugin.registry().find(id).map(d->d.slot()!=CosmeticRegistry.Slot.EMOTE).orElse(true))open(p,menu.page,menu.category,menu.ownedOnly);}
+            String id=menu.ids.get(slot);if(id!=null){plugin.toggleCosmetic(p,id);if(plugin.registry().find(id).map(d->d.slot()!=CosmeticRegistry.Slot.EMOTE&&d.slot()!=CosmeticRegistry.Slot.SPRAY).orElse(true))open(p,menu.page,menu.category,menu.ownedOnly);}
         });
     }
     @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof Categories||e.getView().getTopInventory().getHolder() instanceof Presets)e.setCancelled(true);}
