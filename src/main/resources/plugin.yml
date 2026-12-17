@@ -1,14 +1,14 @@
 name: VephilimCosmetic
-version: 1.0.0-RC1
+version: '${version}'
 main: id.vephilim.cosmetic.VephilimCosmetic
 api-version: '1.21.11'
 softdepend: [ItemsAdder, ModelEngine, LuckPerms, floodgate, PlaceholderAPI, Vault, WorldGuard, Geyser-Spigot]
 commands:
   cosmetic:
-    description: Cosmetic status
+    description: Open cosmetic wardrobe
     permission: vephilimcosmetic.use
   cosmeticadmin:
-    description: Cosmetic administration status
+    description: Open cosmetic administration
     permission: vephilimcosmetic.admin
 permissions:
   vephilimcosmetic.use:
