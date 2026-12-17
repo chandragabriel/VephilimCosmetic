@@ -47,6 +47,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Click to select static model"));
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
             m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
+            m.inventory.setItem(16,icon(Material.NAME_TAG,"Register ItemsAdder","Select cosmetic slot"));
             m.inventory.setItem(22,icon(Material.BARRIER,"Close"));
         }
         p.openInventory(m.inventory);
@@ -142,7 +143,31 @@ public final class AdminMenu implements Listener {
         for(int i=0;i<7;i++)m.inventory.setItem(10+i,icon(Material.COMPARATOR,names[i],String.format(Locale.ROOT,"%.2f",values[i]),"Left: increase | Right: decrease"));
         m.inventory.setItem(18,icon(Material.ARROW,"Back"));m.inventory.setItem(22,icon(Material.ENDER_EYE,"Preview"));m.inventory.setItem(26,icon(Material.REDSTONE,"Reset to default"));p.openInventory(m.inventory);
     }
+    private static final class Registration implements InventoryHolder {
+        final UUID owner;Inventory inventory;
+        Registration(UUID owner){this.owner=owner;}
+        public Inventory getInventory(){return inventory;}
+    }
+    private static final CosmeticRegistry.Slot[] REGISTER_SLOTS={CosmeticRegistry.Slot.HAT,CosmeticRegistry.Slot.FACE,CosmeticRegistry.Slot.BACKPACK,CosmeticRegistry.Slot.WINGS,CosmeticRegistry.Slot.HAND};
+    private void registration(Player p){
+        var m=new Registration(p.getUniqueId());m.inventory=Bukkit.createInventory(m,27,Component.text("Register | ItemsAdder",NamedTextColor.GOLD));
+        for(int i=0;i<REGISTER_SLOTS.length;i++)m.inventory.setItem(11+i,icon(Material.NAME_TAG,REGISTER_SLOTS[i].name(),"Click to prepare registration"));
+        m.inventory.setItem(22,icon(Material.ARROW,"Back"));p.openInventory(m.inventory);
+    }
     @EventHandler public void click(InventoryClickEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof Registration reg){
+            e.setCancelled(true);
+            if(!(e.getWhoClicked() instanceof Player p)||!reg.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
+            int slot=e.getRawSlot();Bukkit.getScheduler().runTask(plugin,()->{
+                if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=reg.inventory)return;
+                if(slot==22){open(p);return;}
+                if(slot>=11&&slot<11+REGISTER_SLOTS.length){
+                    String command="/cosmeticadmin registeria my_cosmetic "+REGISTER_SLOTS[slot-11].name()+" namespace:item";
+                    p.closeInventory();
+                    p.sendMessage(Component.text("Click here to edit cosmetic ID and ItemsAdder namespace",NamedTextColor.GOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand(command)));
+                }
+            });return;
+        }
         if(e.getView().getTopInventory().getHolder() instanceof Editor ed){
             e.setCancelled(true);
             if(!(e.getWhoClicked() instanceof Player p)||!ed.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
@@ -207,8 +232,9 @@ public final class AdminMenu implements Listener {
             else if(!m.diagnostics&&slot==12)imports(p,0);
             else if(!m.diagnostics&&slot==13)catalog(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
+            else if(!m.diagnostics&&slot==16)registration(p);
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports||e.getView().getTopInventory().getHolder() instanceof Editor)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof PlayerMenu||e.getView().getTopInventory().getHolder() instanceof CatalogMenu||e.getView().getTopInventory().getHolder() instanceof Imports||e.getView().getTopInventory().getHolder() instanceof Editor||e.getView().getTopInventory().getHolder() instanceof Registration)e.setCancelled(true);}
 }
