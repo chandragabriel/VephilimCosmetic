@@ -1,0 +1,29 @@
+name: Release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/development/1.0.0-rc1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - run: python3 -m unittest discover -s tools -p 'test_*.py'
+      - run: gradle clean build
+      - name: Publish candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          jar=build/libs/VephilimCosmetic-1.0.0-RC9.8.jar
+          test -f "$jar"
+          sha256sum "$jar" > "$jar.sha256"
+          gh release create v1.0.0-RC9.8 "$jar" "$jar.sha256" --target "$GITHUB_SHA" --prerelease --title "VephilimCosmetic 1.0.0-RC9.8" --notes "Test candidate only. Runtime qualification pending. Purchases disabled by default."
