@@ -23,7 +23,7 @@ public final class AnimationController implements AutoCloseable {
     public void resume(UUID player,CosmeticRegistry.Slot slot){mainThread();var s=sessions.get(new Key(player,slot));if(s!=null)s.clock().resume();}
     public void speed(UUID player,CosmeticRegistry.Slot slot,double speed){mainThread();var s=sessions.get(new Key(player,slot));if(s!=null)s.clock().speed(speed);}
     public void stop(UUID player,CosmeticRegistry.Slot slot){mainThread();var s=sessions.remove(new Key(player,slot));if(s!=null)s.display().close();}
-    public void stopAll(UUID player){mainThread();for(var k:List.copyOf(sessions.keySet()))if(k.player().equals(player))stop(player,k.slot());}
+    public void stopAll(UUID player){mainThread();for(var slot:CosmeticRegistry.Slot.values())stop(player,slot);}
     public void tick(){
         mainThread();var iterator=sessions.entrySet().iterator();
         while(iterator.hasNext()){
