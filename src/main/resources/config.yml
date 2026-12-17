@@ -46,3 +46,8 @@ cosmetics:
     particle: HEART
     duration: 40
     permission: vephilimcosmetic.use
+
+  demo_spray:
+    slot: SPRAY
+    material: PAPER
+    permission: vephilimcosmetic.use
