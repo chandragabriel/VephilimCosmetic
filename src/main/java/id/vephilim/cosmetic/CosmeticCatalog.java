@@ -48,6 +48,7 @@ public final class CosmeticCatalog {
         registry.register(new CosmeticRegistry.Definition(id,slot,permission));
         attachments.put(id,attachment);customItems.put(id,custom);
     }
+    public Set<String> customIds(){return Set.copyOf(customItems.keySet());}
     public Optional<ItemStack> model(String id) {
         if(customItems.containsKey(id))return hook.resolve(customItems.get(id));
         return Optional.ofNullable(models.get(id)).map(ItemStack::clone);
