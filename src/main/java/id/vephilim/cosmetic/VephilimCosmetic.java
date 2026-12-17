@@ -172,8 +172,19 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         try{
             var root=importRoot().toRealPath();var file=root.resolve(id).resolve("rig.json");
             if(!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!file.toRealPath().startsWith(root))return "Missing or invalid rig.json";
-            var loaded=RigLoader.load(file,"kepak");
-            registry.register(new CosmeticRegistry.Definition(id,CosmeticRegistry.Slot.WINGS,"vephilimcosmetic.use"));
+            var settings=file.resolveSibling("cosmetic.yml");
+            String animation=null;var slot=CosmeticRegistry.Slot.WINGS;String permission="vephilimcosmetic.use";
+            if(java.nio.file.Files.exists(settings,java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+                if(!java.nio.file.Files.isRegularFile(settings,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!settings.toRealPath().startsWith(root)||java.nio.file.Files.size(settings)>16384)return "Invalid cosmetic.yml";
+                var yaml=new org.bukkit.configuration.file.YamlConfiguration();
+                try{yaml.load(settings.toFile());}catch(org.bukkit.configuration.InvalidConfigurationException e){return "Invalid cosmetic.yml";}
+                animation=yaml.getString("animation");
+                slot=CosmeticRegistry.Slot.valueOf(yaml.getString("slot","WINGS").toUpperCase(Locale.ROOT));
+                if(slot!=CosmeticRegistry.Slot.WINGS&&slot!=CosmeticRegistry.Slot.BACKPACK)return "Unsupported animated slot";
+                permission=yaml.getString("permission","vephilimcosmetic.use");
+            }
+            var loaded=RigLoader.load(file,animation);
+            registry.register(new CosmeticRegistry.Definition(id,slot,permission));
             imported.put(id,loaded);return "Registered "+id;
         }catch(IOException|RuntimeException e){getLogger().warning("Rig import failed for "+id+": "+e.getMessage());return "Invalid rig or animation; check console";}
     }
