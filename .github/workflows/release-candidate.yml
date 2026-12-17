@@ -1,11 +1,21 @@
 name: Release candidate
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-candidate.yml']
 permissions:
   contents: write
 jobs:
+  registration:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo 'Candidate workflow registered'
   candidate:
-    if: github.ref == 'refs/heads/development/1.0.0-rc1'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/development/1.0.0-rc1'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
