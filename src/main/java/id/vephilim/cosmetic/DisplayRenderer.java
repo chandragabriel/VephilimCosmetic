@@ -81,7 +81,7 @@ public final class DisplayRenderer implements AutoCloseable {
                 target.setZ(current.getZ()+(target.getZ()-current.getZ())*.45);
             }
             if(current.distanceSquared(target)>0.0001 || Math.abs(current.getYaw()-target.getYaw())>0.5 || Math.abs(current.getPitch()-target.getPitch())>0.5)
-                rendered.entity().teleport(target);
+                if(!rendered.entity().teleport(target)){rendered.entity().remove();iterator.remove();}
         }
     }
     public void hide(UUID player,CosmeticRegistry.Slot slot) {
@@ -91,7 +91,7 @@ public final class DisplayRenderer implements AutoCloseable {
     }
     public void hideAll(UUID player) {
         mainThread();
-        for(var key : List.copyOf(active.keySet())) if(key.player().equals(player)) hide(player,key.slot());
+        for(var slot:CosmeticRegistry.Slot.values())hide(player,slot);
     }
     public int activeCount(){mainThread();return active.size();}
     @Override public void close() {
