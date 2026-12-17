@@ -9,6 +9,17 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
+    private WardrobeMenu wardrobe;
+    public void toggleCosmetic(org.bukkit.entity.Player player,String id) {
+        if (!player.hasPermission("vephilimcosmetic.use")) return;
+        var state=players.get(player.getUniqueId());
+        if(state==null)return;
+        registry.find(id).ifPresent(d->{
+            if(id.equals(state.equipped().get(d.slot()))) state.unequip(d.slot());
+            else if(!state.equip(d,player::hasPermission)) {player.sendMessage("Cosmetic locked");return;}
+            refresh(player);save(player.getUniqueId());
+        });
+    }
     private RigLoader.Loaded wings;
     private static final String WINGS_ID = "animated_wings";
     private void loadWings() {
@@ -37,6 +48,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         loadWings();
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
+        wardrobe=new WardrobeMenu(this);
+        getServer().getPluginManager().registerEvents(wardrobe,this);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
         getServer().getScheduler().runTaskTimer(this, animations::tick, 2L, 2L);
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
@@ -45,7 +58,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
                 var state = players.get(player.getUniqueId());
                 if (state == null) { sender.sendMessage("Cosmetic data unavailable"); return true; }
-                if (name.equals("cosmeticadmin") && sender.hasPermission("vephilimcosmetic.admin") && args.length == 2 && args[0].equalsIgnoreCase("grant")) {
+                if (name.equals("cosmetic") && args.length == 0) { wardrobe.open(player,0); }
+                else if (name.equals("cosmeticadmin") && sender.hasPermission("vephilimcosmetic.admin") && args.length == 2 && args[0].equalsIgnoreCase("grant")) {
                     registry.find(args[1]).ifPresentOrElse(d -> { state.grant(d); save(player.getUniqueId()); sender.sendMessage("Granted "+d.id()); }, () -> sender.sendMessage("Unknown cosmetic"));
                 } else if (name.equals("cosmetic") && sender.hasPermission("vephilimcosmetic.use") && args.length == 2 && args[0].equalsIgnoreCase("equip")) {
                     registry.find(args[1]).ifPresentOrElse(d -> {
