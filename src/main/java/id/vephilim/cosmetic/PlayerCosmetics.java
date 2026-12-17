@@ -6,7 +6,7 @@ public final class PlayerCosmetics {
     public static PlayerCosmetics restore(PlayerDataStore.Snapshot snapshot) {
         var state = new PlayerCosmetics();
         state.owned.addAll(snapshot.owned());
-        state.equipped.putAll(snapshot.equipped());
+        snapshot.equipped().forEach((slot,id)->{if(slot!=CosmeticRegistry.Slot.EMOTE&&slot!=CosmeticRegistry.Slot.SPRAY)state.equipped.put(slot,id);});
         return state;
     }
     public synchronized PlayerDataStore.Snapshot snapshot() {
@@ -15,6 +15,7 @@ public final class PlayerCosmetics {
     public synchronized void grant(CosmeticRegistry.Definition definition) { owned.add(definition.id()); }
     public synchronized void revoke(String id) { owned.remove(id); equipped.values().removeIf(id::equals); }
     public synchronized boolean equip(CosmeticRegistry.Definition definition, java.util.function.Predicate<String> permission) {
+        if(definition.slot()==CosmeticRegistry.Slot.EMOTE||definition.slot()==CosmeticRegistry.Slot.SPRAY)return false;
         if (!owned.contains(definition.id()) || !permission.test(definition.permission())) return false;
         equipped.put(definition.slot(), definition.id()); return true;
     }
