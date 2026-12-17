@@ -38,6 +38,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(19,icon(Material.BOOK,"Player storage","Loaded: "+plugin.loadedPlayerCount(),"Unresolved load/save failures: "+plugin.storageFailureCount()));
             m.inventory.setItem(21,icon(Material.COMPARATOR,"Transform validation","Invalid overrides: "+plugin.invalidTransformCount()));
             m.inventory.setItem(23,icon(Material.CLOCK,"Refresh","Click to update snapshot"));
+            m.inventory.setItem(25,icon(Material.PAPER,"ItemsAdder","Status: "+plugin.itemsAdder().status(),"Version: "+plugin.itemsAdder().version()));
             m.inventory.setItem(22,icon(Material.ARROW,"Back"));
         }else{
             m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
