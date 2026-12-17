@@ -11,6 +11,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
+    private final SprayEngine sprays=new SprayEngine();
     private final EmoteEngine emotes=new EmoteEngine();
     private final AuraEngine auras=new AuraEngine();
     private final TrailEngine trails=new TrailEngine();
@@ -138,6 +139,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if((!player.hasPermission("vephilimcosmetic.use")&&!player.hasPermission("vephilimcosmetic.admin"))||!players.containsKey(player.getUniqueId())||player.isDead())return;
         var d=registry.find(id).orElse(null);if(d==null)return;
         var uuid=player.getUniqueId();
+        if(registry.find(id).map(d->d.slot()==CosmeticRegistry.Slot.SPRAY).orElse(false)){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
         if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
         refresh(player);
         try {
@@ -159,6 +161,13 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         var style=catalog.emote(id).orElse(null);
         if(style==null||!emotes.play(player,style))return false;
         player.closeInventory();return true;
+    }
+    public boolean playSpray(org.bukkit.entity.Player player,String id){
+        var d=registry.find(id).orElse(null);var state=players.get(player.getUniqueId());
+        if(d==null||d.slot()!=CosmeticRegistry.Slot.SPRAY||state==null||!player.hasPermission("vephilimcosmetic.use")||!player.hasPermission(d.permission())||!state.owned().contains(id))return false;
+        var model=catalog.model(id).orElse(null);
+        if(model==null||!sprays.place(player,model))return false;
+        sprays.reveal(player,this);player.closeInventory();return true;
     }
     public void toggleCosmetic(org.bukkit.entity.Player player,String id) {
         if (!player.hasPermission("vephilimcosmetic.use")) return;
@@ -242,6 +251,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(adminMenu,this);
         wardrobe=new WardrobeMenu(this);
         getServer().getPluginManager().registerEvents(wardrobe,this);
+        getServer().getScheduler().runTaskTimer(this, sprays::tick, 20L, 20L);
         getServer().getScheduler().runTaskTimer(this, emotes::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, auras::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, trails::tick, 5L, 5L);
@@ -270,7 +280,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                     registry.find(args[1]).ifPresentOrElse(d -> { state.grant(d); save(player.getUniqueId()); sender.sendMessage("Granted "+d.id()); }, () -> sender.sendMessage("Unknown cosmetic"));
                 } else if (name.equals("cosmetic") && sender.hasPermission("vephilimcosmetic.use") && args.length == 2 && args[0].equalsIgnoreCase("equip")) {
                     registry.find(args[1]).ifPresentOrElse(d -> {
-                        if(catalog.emote(d.id()).isPresent()){if(!playEmote(player,d.id()))sender.sendMessage("Emote unavailable or on cooldown");}
+                        if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,d.id()))sender.sendMessage("Spray unavailable");}
+                        else if(catalog.emote(d.id()).isPresent()){if(!playEmote(player,d.id()))sender.sendMessage("Emote unavailable or on cooldown");}
                         else if (state.equip(d,player::hasPermission)) { refresh(player); save(player.getUniqueId()); sender.sendMessage("Equipped "+d.id()); }
                         else sender.sendMessage("Not owned or permission denied");
                     }, () -> sender.sendMessage("Unknown cosmetic"));
@@ -300,6 +311,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     private void refresh(org.bukkit.entity.Player player) {
         cancelPreview(player.getUniqueId());
+        sprays.hide(player.getUniqueId());
         emotes.hide(player.getUniqueId());
         auras.hide(player.getUniqueId());
         trails.hide(player.getUniqueId());
@@ -329,6 +341,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         packStatus.remove(id);
         cancelPreview(id);
+        sprays.hide(id);
         emotes.hide(id);
         auras.hide(id);
         trails.hide(id);
@@ -338,6 +351,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     }
     @Override public void onDisable() {
         for(var task:previews.values())task.cancel();previews.clear();
+        sprays.close();
         emotes.close();
         auras.close();
         trails.close();
