@@ -7,6 +7,8 @@ import org.joml.Matrix4f;
 public final class RigDisplay implements AutoCloseable {
     private final Map<String,ItemDisplay> entities=new LinkedHashMap<>();
     private final Map<String,Matrix4f> previous=new HashMap<>();
+    private Location previousRoot;
+    private double previousSeconds=Double.NaN;
     private final BoneRig rig;
     private final AnimationClip clip;
     private static void mainThread(){if(!Bukkit.isPrimaryThread())throw new IllegalStateException("Main thread required");}
@@ -32,19 +34,25 @@ public final class RigDisplay implements AutoCloseable {
         mainThread();
         if(entities.isEmpty())return false;
         for(var entity:entities.values())if(!entity.isValid()||!entity.getWorld().equals(root.getWorld())){close();return false;}
-        var poses=rig.sample(clip,seconds);
+        boolean moved=previousRoot==null||!previousRoot.getWorld().equals(root.getWorld())||previousRoot.distanceSquared(root)>0.0001||Math.abs(previousRoot.getYaw()-root.getYaw())>.5||Math.abs(previousRoot.getPitch()-root.getPitch())>.5;
+        boolean changed=Double.compare(previousSeconds,seconds)!=0;
+        if(!moved&&!changed)return true;
+        var poses=changed?rig.sample(clip,seconds):Map.<String,Matrix4f>of();
         for(var entry:entities.entrySet()){
             var entity=entry.getValue();
-            if(!entity.getLocation().equals(root)&&!entity.teleport(root)){close();return false;}
+            if(moved&&!entity.teleport(root)){close();return false;}
+            if(!changed)continue;
             var pose=poses.get(entry.getKey());
             var last=previous.get(entry.getKey());
             if(last==null||!last.equals(pose,0.0001f)){
                 entity.setInterpolationDelay(0);
                 entity.setTransformationMatrix(new Matrix4f(pose));
-                previous.put(entry.getKey(),new Matrix4f(pose));
+                if(last==null)previous.put(entry.getKey(),new Matrix4f(pose));else last.set(pose);
             }
         }
+        if(moved)previousRoot=root.clone();
+        previousSeconds=seconds;
         return true;
     }
-    @Override public void close(){mainThread();for(var entity:entities.values())entity.remove();entities.clear();previous.clear();}
+    @Override public void close(){mainThread();for(var entity:entities.values())entity.remove();entities.clear();previous.clear();previousRoot=null;previousSeconds=Double.NaN;}
 }
