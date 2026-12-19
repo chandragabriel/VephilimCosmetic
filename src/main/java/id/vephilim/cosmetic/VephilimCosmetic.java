@@ -371,7 +371,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getScheduler().runTaskTimer(this, auras::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, trails::tick, 5L, 5L);
         getServer().getScheduler().runTaskTimer(this, renderer::tick, 2L, 2L);
-        getServer().getScheduler().runTaskTimer(this, animations::tick, 2L, 2L);
+        getServer().getScheduler().runTaskTimer(this, animations::tick, 1L, 1L);
         for (var player : getServer().getOnlinePlayers()) { load(player.getUniqueId()); refresh(player); }
         updatePlaceholderSnapshots();
         hookPlaceholders();
