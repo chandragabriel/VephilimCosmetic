@@ -8,6 +8,15 @@ public final class RigDisplay implements AutoCloseable {
     private final Map<String,ItemDisplay> entities=new LinkedHashMap<>();
     private final Map<String,Matrix4f> previous=new HashMap<>();
     private Location previousRoot;
+    private org.bukkit.entity.Player carrier;
+    public void attach(org.bukkit.entity.Player player){
+        mainThread();
+        if(player.isInsideVehicle()||!player.getPassengers().isEmpty())return;
+        carrier=player;
+        for(var entity:entities.values())if(!player.addPassenger(entity)){detach();break;}
+        previousRoot=null;
+    }
+    private void detach(){if(carrier!=null){for(var entity:entities.values())if(carrier.equals(entity.getVehicle()))carrier.removePassenger(entity);carrier=null;previousRoot=null;}}
     private double previousSeconds=Double.NaN;
     private final BoneRig rig;
     private final AnimationClip clip;
@@ -34,15 +43,28 @@ public final class RigDisplay implements AutoCloseable {
         mainThread();
         if(entities.isEmpty())return false;
         for(var entity:entities.values())if(!entity.isValid()||!entity.getWorld().equals(root.getWorld())){close();return false;}
+        if(carrier!=null&&(carrier.isInsideVehicle()||carrier.getPassengers().stream().anyMatch(e->!entities.containsValue(e))||entities.values().stream().anyMatch(e->!carrier.equals(e.getVehicle()))))detach();
+        boolean mounted=carrier!=null;
         boolean moved=previousRoot==null||!previousRoot.getWorld().equals(root.getWorld())||previousRoot.distanceSquared(root)>0.0001||Math.abs(previousRoot.getYaw()-root.getYaw())>.5||Math.abs(previousRoot.getPitch()-root.getPitch())>.5;
         boolean changed=Double.compare(previousSeconds,seconds)!=0;
-        if(!moved&&!changed)return true;
-        var poses=changed?rig.sample(clip,seconds):Map.<String,Matrix4f>of();
+        if(!mounted&&!moved&&!changed)return true;
+        var poses=(changed||mounted||moved)?rig.sample(clip,seconds):Map.<String,Matrix4f>of();
         for(var entry:entities.entrySet()){
             var entity=entry.getValue();
-            if(moved&&!entity.teleport(root)){close();return false;}
-            if(!changed)continue;
+            if(!mounted&&moved&&!entity.teleport(root)){close();return false;}
+            if(!changed&&!mounted&&!moved)continue;
             var pose=poses.get(entry.getKey());
+            if(mounted){
+                var loc=entity.getLocation();
+                // Compensate passenger seat height and orientation in display-local space.
+                // Use carrier-relative vertical offset; do not chase horizontal network lag.
+                double seatY=loc.getY()-carrier.getLocation().getY();
+                float dy=(float)(root.getY()-carrier.getLocation().getY()-seatY);
+                var offset=root.toVector().subtract(carrier.getLocation().toVector());
+                float yaw=(float)Math.toRadians(loc.getYaw());
+                float target=(float)Math.toRadians(root.getYaw());
+                pose=new Matrix4f().rotateY(yaw).translate((float)offset.getX(),dy,(float)offset.getZ()).rotateY(-target).mul(pose);
+            }
             var last=previous.get(entry.getKey());
             if(last==null||!last.equals(pose,0.0001f)){
                 entity.setInterpolationDelay(0);
@@ -54,5 +76,5 @@ public final class RigDisplay implements AutoCloseable {
         previousSeconds=seconds;
         return true;
     }
-    @Override public void close(){mainThread();for(var entity:entities.values())entity.remove();entities.clear();previous.clear();previousRoot=null;previousSeconds=Double.NaN;}
+    @Override public void close(){mainThread();detach();for(var entity:entities.values())entity.remove();entities.clear();previous.clear();previousRoot=null;previousSeconds=Double.NaN;}
 }
