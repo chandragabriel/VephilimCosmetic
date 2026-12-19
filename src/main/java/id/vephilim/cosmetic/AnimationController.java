@@ -28,7 +28,7 @@ public final class AnimationController implements AutoCloseable {
         mainThread();var iterator=sessions.entrySet().iterator();
         while(iterator.hasNext()){
             var e=iterator.next();var p=Bukkit.getPlayer(e.getKey().player());var s=e.getValue();
-            if(p==null||p.isDead()||!s.display().update(root(p,s.attachment()),s.clock().advance(.1))){s.display().close();iterator.remove();}
+            if(p==null||p.isDead()||!s.display().update(root(p,s.attachment()),s.clock().advance(.05))){s.display().close();iterator.remove();}
         }
     }
     public int activeCount(){mainThread();return sessions.size();}
