@@ -6,6 +6,8 @@ import org.bukkit.inventory.ItemStack;
 public final class AnimationController implements AutoCloseable {
     private record Key(UUID player,CosmeticRegistry.Slot slot){}
     private record Session(RigDisplay display,AnimationClock clock,Attachment attachment){}
+    private boolean passengerEnabled;
+    public void setPassengerEnabled(boolean enabled){mainThread();passengerEnabled=enabled;}
     private final Map<Key,Session> sessions=new HashMap<>();
     private static void mainThread(){if(!Bukkit.isPrimaryThread())throw new IllegalStateException("Main thread required");}
     private static Location root(Player p,Attachment a){
@@ -16,6 +18,7 @@ public final class AnimationController implements AutoCloseable {
     public void play(Player player,CosmeticRegistry.Slot slot,Attachment attachment,BoneRig rig,AnimationClip clip,Map<String,ItemStack> models){
         mainThread();Objects.requireNonNull(attachment);stop(player.getUniqueId(),slot);
         var display=new RigDisplay(root(player,attachment),rig,clip,models);
+        if(passengerEnabled)display.attach(player);
         var clock=new AnimationClock();clock.play();
         sessions.put(new Key(player.getUniqueId(),slot),new Session(display,clock,attachment));
     }
