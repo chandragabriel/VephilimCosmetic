@@ -351,6 +351,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         for(var world:getServer().getWorlds())for(var entity:world.getEntitiesByClass(org.bukkit.entity.ItemDisplay.class))if(cosmeticEntity(entity))entity.remove();
         saveDefaultConfig();
+        animations.setPassengerEnabled(getConfig().getBoolean("animation.passenger-attachment",false));
         if(!new java.io.File(getDataFolder(),"messages.yml").exists())saveResource("messages.yml",false);
         messages=new Messages(new java.io.File(getDataFolder(),"messages.yml"));
         if(!messages.reload())getLogger().warning("Invalid messages.yml; using fallback messages");
