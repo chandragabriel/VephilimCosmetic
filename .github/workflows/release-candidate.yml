@@ -26,8 +26,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          jar=build/libs/VephilimCosmetic-1.0.0-RC9.9.jar
+          jar=build/libs/VephilimCosmetic-1.0.0-RC10.jar
           test -f "$jar"
           sha256sum "$jar" > "$jar.sha256"
-          if gh release view v1.0.0-RC9.9 >/dev/null 2>&1; then echo "Candidate already published; no overwrite"; exit 0; fi
-          gh release create v1.0.0-RC9.9 "$jar" "$jar.sha256" --target "$GITHUB_SHA" --prerelease --title "VephilimCosmetic 1.0.0-RC9.9" --notes "Test candidate only. Runtime qualification pending. Purchases disabled by default."
+          if gh release view v1.0.0-RC10 >/dev/null 2>&1; then echo "Candidate already published; no overwrite"; exit 0; fi
+          gh release create v1.0.0-RC10 "$jar" "$jar.sha256" --target "$GITHUB_SHA" --prerelease --title "VephilimCosmetic 1.0.0-RC10" --notes "Test candidate only. Runtime qualification pending. Purchases disabled by default."
