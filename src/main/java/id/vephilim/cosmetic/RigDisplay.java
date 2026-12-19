@@ -23,7 +23,7 @@ public final class RigDisplay implements AutoCloseable {
                 var entity=Objects.requireNonNull(root.getWorld()).spawn(root,ItemDisplay.class,e->{
                     e.addScoreboardTag("vephilimcosmetic:display");e.setPersistent(false);e.setGravity(false);e.setInvulnerable(true);
                     e.setItemStack(item.clone());e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                    e.setInterpolationDuration(2);e.setTeleportDuration(2);e.setViewRange(.75f);
+                    e.setInterpolationDuration(1);e.setTeleportDuration(0);e.setViewRange(.75f);
                 });
                 entities.put(entry.getKey(),entity);
             }
