@@ -119,7 +119,7 @@ for name in names:
 providers=[{"type":"space","advances":{"\ue7a0":-8,"\ue7a4":-169}}]
 previews=[]
 for index,(name,rows,title,slots) in enumerate([
-    ("main",5,"VE PHILIM   /   KOLEKSI",[11,12,13,14,15,20,21,22,23,24,31,37,38,39,40,41,42]),
+    ("main",5,"VEPHILIM   /   KOLEKSI",[11,12,13,14,15,20,21,22,23,24,31,37,38,39,40,41,42]),
     ("catalog",6,"KATALOG",range(54)),("presets",3,"PRESET",[10,11,12,13,14,22])]):
     h=rows*18+22
     bg=Image.new("RGBA",(176,h),ink)
@@ -152,7 +152,6 @@ for index,(name,rows,title,slots) in enumerate([
             d.polygon((x,29,x+3,34,x,39,x-3,34),plum)
             d.line((x,30,x,36),ivory)
     f=ImageFont.load_default(size=9)
-    title=title.replace("VE PHILIM","VEPHILIM")
     d.text((88,8),title,font=f,fill=ivory,anchor="mm")
     for slot in slots:
         x,y=7+18*(slot%9),17+18*(slot//9)
@@ -162,9 +161,9 @@ for index,(name,rows,title,slots) in enumerate([
         d.line((x+3,y+1,x+14,y+1),gold if nav else "#9869b5")
     bg.save(panels/(name+".png"))
     providers.append(dict(type="bitmap",file=f"vephilim_gui:gui/{name}.png",ascent=13,height=h,chars=[chr(0xe7a1+index)]))
-    keys=[names[:11]+["search","all","owned","favorites","presets","close"],
-          ["blank"]*45+["previous","search","back","owned","close","presets","filter","favorites","next"],
-          ["presets"]*5+["back"]][index]
+    keys=[names[:11]+["all","owned","favorites","search","presets","close"],
+          ["blank"]*45+["previous","search","home","favorites","close","presets","filter","clear","next"],
+          ["save"]*5+["back"]][index]
     for slot,key in zip(slots,keys):
         bg.alpha_composite(sprites[key],(8+18*(slot%9),18+18*(slot//9)))
     previews.append(bg)
