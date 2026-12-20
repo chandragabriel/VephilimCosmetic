@@ -9,7 +9,46 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 public final class AdminMenu implements Listener {
     private final VephilimCosmetic plugin;
-    public AdminMenu(VephilimCosmetic plugin){this.plugin=plugin;}
+    private Map<String,String> labels=Map.of();
+    public AdminMenu(VephilimCosmetic plugin){
+        this.plugin=plugin;
+        reload();
+    }
+    public boolean reload(){
+        var file=new java.io.File(plugin.getDataFolder(),"menus/admin.yml");
+        try{
+            if(!file.exists())plugin.saveResource("menus/admin.yml",false);
+            var yaml=new org.bukkit.configuration.file.YamlConfiguration();
+            yaml.load(file);
+            var next=new HashMap<String,String>();
+            for(String key:yaml.getKeys(false)){
+                var value=yaml.getString(key);
+                if(!yaml.isString(key)||value==null||value.isBlank()||value.length()>80)
+                    throw new IllegalArgumentException("Label tidak valid: "+key);
+                next.put(key,value);
+            }
+            labels=Map.copyOf(next);
+            return true;
+        }catch(Exception ex){
+            plugin.getLogger().warning("Label admin tidak dimuat, tetap memakai label sebelumnya. "+ex.getMessage());
+            return false;
+        }
+    }
+    private String text(String key,String fallback){return labels.getOrDefault(key,fallback);}
+    private static String typeLabel(String value){
+        return switch(value){
+            case "Temporary emote" -> "Ekspresi";
+            case "Particle trail" -> "Jejak partikel";
+            case "Particle aura" -> "Aura partikel";
+            case "Animated rig" -> "Animasi";
+            case "Static model" -> "Statis";
+            case "Unavailable" -> "Tidak tersedia";
+            default -> value;
+        };
+    }
+    private static void pageLabel(Inventory inventory,int page,int size){
+        inventory.setItem(48,icon(Material.PAPER,"Halaman "+(page+1)+" / "+Math.max(1,(size+44)/45),"Total: "+size));
+    }
     private static final class Menu implements InventoryHolder {
         final UUID owner; final boolean diagnostics; Inventory inventory;
         Menu(UUID owner,boolean diagnostics){this.owner=owner;this.diagnostics=diagnostics;}
@@ -25,32 +64,31 @@ public final class AdminMenu implements Listener {
     private void open(Player p,boolean diagnostics){
         if(!p.hasPermission("vephilimcosmetic.admin"))return;
         var m=new Menu(p.getUniqueId(),diagnostics);
-        m.inventory=Bukkit.createInventory(m,27,Component.text(diagnostics?"Admin | Diagnostics":plugin.message("admin-title","Vephilim | Admin"),NamedTextColor.GOLD));
-        for(int i=0;i<27;i++)m.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," "));
+        m.inventory=Bukkit.createInventory(m,27,Component.text(diagnostics?text("diagnostics-title","Admin | Diagnostik"):plugin.message("admin-title","Vephilim | Admin"),NamedTextColor.GOLD));
         if(diagnostics){
             m.inventory.setItem(10,icon(Material.BOOK,"Plugin",plugin.getPluginMeta().getVersion()));
-            m.inventory.setItem(12,icon(Material.CHEST,"Registered cosmetics",Integer.toString(plugin.registry().size())));
-            m.inventory.setItem(14,icon(Material.PLAYER_HEAD,"Online players",Integer.toString(Bukkit.getOnlinePlayers().size())));
-            m.inventory.setItem(16,icon(Material.CLOCK,"Server TPS",String.format(Locale.ROOT,"%.2f",Bukkit.getTPS()[0])));
-            m.inventory.setItem(11,icon(Material.ARMOR_STAND,"Static displays",Integer.toString(plugin.renderer().activeCount())));
-            m.inventory.setItem(13,icon(Material.ELYTRA,"Animation sessions",Integer.toString(plugin.animations().activeCount()),"Loaded rigs: "+plugin.importedCount()));
-            m.inventory.setItem(15,icon(Material.ENDER_EYE,"Active previews",Integer.toString(plugin.previewCount())));
-            m.inventory.setItem(19,icon(Material.BOOK,"Player storage","Loaded: "+plugin.loadedPlayerCount(),"Unresolved load/save failures: "+plugin.storageFailureCount()));
-            m.inventory.setItem(21,icon(Material.COMPARATOR,"Transform validation","Invalid overrides: "+plugin.invalidTransformCount()));
-            m.inventory.setItem(23,icon(Material.CLOCK,"Refresh","Click to update snapshot"));
-            m.inventory.setItem(25,icon(Material.PAPER,"ItemsAdder","Status: "+plugin.itemsAdder().status(),"Version: "+plugin.itemsAdder().version(),"Reload hook: "+plugin.itemsAdderReloadHook(),"Missing models: "+plugin.missingModelCount(),"Players reporting pack loaded: "+plugin.loadedPackPlayers()));
-            m.inventory.setItem(22,icon(Material.ARROW,"Back"));
+            m.inventory.setItem(12,icon(Material.CHEST,"Kosmetik terdaftar",Integer.toString(plugin.registry().size())));
+            m.inventory.setItem(14,icon(Material.PLAYER_HEAD,"Pemain aktif",Integer.toString(Bukkit.getOnlinePlayers().size())));
+            m.inventory.setItem(16,icon(Material.CLOCK,"TPS server",String.format(Locale.ROOT,"%.2f",Bukkit.getTPS()[0])));
+            m.inventory.setItem(11,icon(Material.ARMOR_STAND,"Model statis",Integer.toString(plugin.renderer().activeCount())));
+            m.inventory.setItem(13,icon(Material.ELYTRA,"Sesi animasi",Integer.toString(plugin.animations().activeCount()),"Rig dimuat: "+plugin.importedCount()));
+            m.inventory.setItem(15,icon(Material.ENDER_EYE,"Pratinjau aktif",Integer.toString(plugin.previewCount())));
+            m.inventory.setItem(19,icon(Material.BOOK,"Data pemain","Dimuat: "+plugin.loadedPlayerCount(),"Gagal memuat atau menyimpan: "+plugin.storageFailureCount()));
+            m.inventory.setItem(21,icon(Material.COMPARATOR,"Validasi posisi model","Pengaturan tidak valid: "+plugin.invalidTransformCount()));
+            m.inventory.setItem(23,icon(Material.CLOCK,text("refresh","Perbarui"),"Klik untuk memperbarui data"));
+            m.inventory.setItem(25,icon(Material.PAPER,"ItemsAdder","Status: "+plugin.itemsAdder().status(),"Versi: "+plugin.itemsAdder().version(),"Deteksi muat ulang: "+(plugin.itemsAdderReloadHook()?"Aktif":"Nonaktif"),"Model hilang: "+plugin.missingModelCount(),"Pemain yang memuat paket: "+plugin.loadedPackPlayers()));
+            m.inventory.setItem(22,icon(Material.ARROW,text("back","Kembali")));
         }else{
-            m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
-            m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Click to inspect cosmetic catalog"));
-            m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Click to scan imported-rigs"));
-            m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Click to select model"));
-            m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
-            m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
-            m.inventory.setItem(16,icon(Material.NAME_TAG,"Register ItemsAdder","Select cosmetic slot"));
-            m.inventory.setItem(20,icon(Material.CLOCK,"Muat ulang kosmetik","Baca ulang config, kategori dan rig"));
-            m.inventory.setItem(17,icon(Material.GOLD_INGOT,"Economy","Pembelian: "+(plugin.getConfig().getBoolean("economy-purchases.enabled",false)?"Aktif":"Nonaktif"),"Klik untuk informasi transaksi"));
-            m.inventory.setItem(22,icon(Material.BARRIER,"Close"));
+            m.inventory.setItem(10,icon(Material.PLAYER_HEAD,text("players","Kelola pemain"),"Berikan atau cabut kosmetik pemain aktif"));
+            m.inventory.setItem(11,icon(Material.CHEST,text("catalog","Katalog kosmetik"),"Lihat koleksi dan periksa izin"));
+            m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,text("imports","Impor model"),"Pindai folder sayap dan ransel animasi"));
+            m.inventory.setItem(13,icon(Material.COMPASS,text("editor","Editor model"),"Atur posisi, rotasi, dan ukuran"));
+            m.inventory.setItem(14,icon(Material.REDSTONE,text("diagnostics","Diagnostik"),"Periksa TPS, sesi, dan status model"));
+            m.inventory.setItem(15,icon(Material.BOOK,text("wardrobe","Lemari pemain"),"Buka koleksi milikmu"));
+            m.inventory.setItem(16,icon(Material.NAME_TAG,text("register","Daftarkan item"),"Pilih kategori untuk item ItemsAdder"));
+            m.inventory.setItem(20,icon(Material.CLOCK,text("reload","Muat ulang kosmetik"),"Baca ulang config, kategori dan rig"));
+            m.inventory.setItem(24,icon(Material.GOLD_INGOT,text("economy","Transaksi"),"Pembelian: "+(plugin.getConfig().getBoolean("economy-purchases.enabled",false)?"Aktif":"Nonaktif"),"Klik untuk informasi transaksi"));
+            m.inventory.setItem(22,icon(Material.BARRIER,text("close","Tutup")));
         }
         p.openInventory(m.inventory);
     }
@@ -62,12 +100,12 @@ public final class AdminMenu implements Listener {
         public Inventory getInventory(){return inventory;}
     }
     private void players(Player admin,int page){
-        var list=Bukkit.getOnlinePlayers().stream().sorted(Comparator.comparing(Player::getName)).toList();
+        var list=Bukkit.getOnlinePlayers().stream().filter(admin::canSee).sorted(Comparator.comparing(Player::getName)).toList();
         page=Math.max(0,Math.min(page,Math.max(0,(list.size()-1)/45)));
         var m=new PlayerMenu(admin.getUniqueId(),null,page);
-        m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Online Players",NamedTextColor.GOLD));
+        m.inventory=Bukkit.createInventory(m,54,Component.text(text("players-title","Admin | Pemain aktif"),NamedTextColor.GOLD));
         for(int i=0;i<45&&page*45+i<list.size();i++){
-            var p=list.get(page*45+i);var head=icon(Material.PLAYER_HEAD,p.getName(),"Click to manage");
+            var p=list.get(page*45+i);var head=icon(Material.PLAYER_HEAD,p.getName(),"Klik untuk mengatur kosmetik");
             var meta=(org.bukkit.inventory.meta.SkullMeta)head.getItemMeta();meta.setOwningPlayer(p);head.setItemMeta(meta);
             m.inventory.setItem(i,head);m.players.put(i,p.getUniqueId());
         }
@@ -75,22 +113,23 @@ public final class AdminMenu implements Listener {
     }
     private void target(Player admin,UUID id,int page){
         var p=Bukkit.getPlayer(id);var state=plugin.playerState(id).orElse(null);
-        if(p==null||state==null){admin.sendMessage("Player unavailable");players(admin,0);return;}
+        if(p==null||!admin.canSee(p)||state==null){admin.sendMessage("Pemain tidak tersedia");players(admin,0);return;}
         var defs=plugin.registry().all().stream().sorted(Comparator.comparing(CosmeticRegistry.Definition::id)).toList();
         page=Math.max(0,Math.min(page,Math.max(0,(defs.size()-1)/45)));
         var m=new PlayerMenu(admin.getUniqueId(),id,page);
         m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | "+p.getName(),NamedTextColor.GOLD));
         for(int i=0;i<45&&page*45+i<defs.size();i++){
             var d=defs.get(page*45+i);boolean owned=state.owned().contains(d.id());
-            m.inventory.setItem(i,icon(owned?Material.LIME_DYE:Material.GRAY_DYE,d.id(),d.slot().name(),owned?"Owned":"Not owned",d.id().equals(state.equipped().get(d.slot()))?"Equipped":"Not equipped","Left: grant | Right: revoke"));
+            m.inventory.setItem(i,icon(owned?Material.LIME_DYE:Material.GRAY_DYE,d.id(),plugin.label(d.slot()),owned?"Dimiliki":"Belum dimiliki",d.id().equals(state.equipped().get(d.slot()))?"Sedang dipakai":"Tidak dipakai","Kiri: berikan  •  Kanan: cabut"));
             m.cosmetics.put(i,d.id());
         }
-        navigation(m,defs.size());m.inventory.setItem(50,icon(Material.SHEARS,"Unequip all","Click to clear equipped cosmetics"));admin.openInventory(m.inventory);
+        navigation(m,defs.size());m.inventory.setItem(50,icon(Material.SHEARS,text("clear","Lepas semua"),"Semua item tetap dimiliki"));admin.openInventory(m.inventory);
     }
     private void navigation(PlayerMenu m,int size){
-        if(m.page>0)m.inventory.setItem(45,icon(Material.ARROW,"Previous"));
-        if((m.page+1)*45<size)m.inventory.setItem(53,icon(Material.ARROW,"Next"));
-        m.inventory.setItem(49,icon(Material.BARRIER,"Back"));
+        pageLabel(m.inventory,m.page,size);
+        if(m.page>0)m.inventory.setItem(45,icon(Material.ARROW,text("previous","Sebelumnya")));
+        if((m.page+1)*45<size)m.inventory.setItem(53,icon(Material.ARROW,text("next","Berikutnya")));
+        m.inventory.setItem(49,icon(Material.BARRIER,text("back","Kembali")));
     }
     private static final class CatalogMenu implements InventoryHolder {
         final UUID owner;final int page;Inventory inventory;
@@ -103,18 +142,19 @@ public final class AdminMenu implements Listener {
         var defs=plugin.registry().all().stream().sorted(Comparator.comparing(CosmeticRegistry.Definition::id)).toList();
         page=Math.max(0,Math.min(page,Math.max(0,(defs.size()-1)/45)));
         var m=new CatalogMenu(p.getUniqueId(),page);
-        m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Cosmetics",NamedTextColor.GOLD));
+        m.inventory=Bukkit.createInventory(m,54,Component.text(text("catalog-title","Admin | Katalog"),NamedTextColor.GOLD));
         for(int i=0;i<45&&page*45+i<defs.size();i++){
             var d=defs.get(page*45+i);
             var item=plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(Material.PAPER));
             var meta=item.getItemMeta();meta.displayName(Component.text(d.id(),NamedTextColor.GOLD));
-            meta.lore(List.of("Category: "+d.slot(),"Permission: "+d.permission(),"Model: "+plugin.cosmeticType(d.id()),"Online owners: "+plugin.onlineOwners(d.id()),"Right click: preview","Left click: edit transform").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
+            meta.lore(List.of("Kategori: "+plugin.label(d.slot()),"Izin: "+d.permission(),"Model: "+typeLabel(plugin.cosmeticType(d.id())),"Pemilik aktif: "+plugin.onlineOwners(d.id()),"Klik kanan untuk pratinjau","Klik kiri untuk mengatur model").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
             item.setItemMeta(meta);m.inventory.setItem(i,item);m.ids.put(i,d.id());
         }
-        if(page>0)m.inventory.setItem(45,icon(Material.ARROW,"Previous"));
-        if((page+1)*45<defs.size())m.inventory.setItem(53,icon(Material.ARROW,"Next"));
-        m.inventory.setItem(49,icon(Material.BARRIER,"Back"));
-        m.inventory.setItem(50,icon(Material.CLOCK,"Refresh","Registered: "+defs.size()));
+        pageLabel(m.inventory,page,defs.size());
+        if(page>0)m.inventory.setItem(45,icon(Material.ARROW,text("previous","Sebelumnya")));
+        if((page+1)*45<defs.size())m.inventory.setItem(53,icon(Material.ARROW,text("next","Berikutnya")));
+        m.inventory.setItem(49,icon(Material.BARRIER,text("back","Kembali")));
+        m.inventory.setItem(50,icon(Material.CLOCK,text("refresh","Perbarui"),"Terdaftar: "+defs.size()));
         p.openInventory(m.inventory);
     }
     private static final class Imports implements InventoryHolder {
@@ -124,26 +164,31 @@ public final class AdminMenu implements Listener {
     }
     private void imports(Player p,int page){
         var list=plugin.importCandidates();page=Math.max(0,Math.min(page,Math.max(0,(list.size()-1)/45)));
-        var m=new Imports(p.getUniqueId(),page);m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Import Wings",NamedTextColor.GOLD));
+        var m=new Imports(p.getUniqueId(),page);m.inventory=Bukkit.createInventory(m,54,Component.text(text("import-title","Admin | Impor rig"),NamedTextColor.GOLD));
         for(int i=0;i<45&&page*45+i<list.size();i++){
             String id=list.get(page*45+i);boolean registered=plugin.registry().find(id).isPresent();
-            m.inventory.setItem(i,icon(registered?Material.LIME_DYE:Material.PAPER,id,registered?"Klik untuk reload rig impor":"Click to validate and register"));m.ids.put(i,id);
+            m.inventory.setItem(i,icon(registered?Material.LIME_DYE:Material.PAPER,id,registered?"Klik untuk memuat ulang rig":"Klik untuk memeriksa dan mendaftarkan"));m.ids.put(i,id);
         }
-        m.inventory.setItem(45,icon(Material.ARROW,"Previous"));m.inventory.setItem(49,icon(Material.BARRIER,"Back"));m.inventory.setItem(50,icon(Material.CLOCK,"Rescan"));m.inventory.setItem(53,icon(Material.ARROW,"Next"));p.openInventory(m.inventory);
+        pageLabel(m.inventory,page,list.size());
+        if(page>0)m.inventory.setItem(45,icon(Material.ARROW,text("previous","Sebelumnya")));
+        m.inventory.setItem(49,icon(Material.BARRIER,text("back","Kembali")));
+        m.inventory.setItem(50,icon(Material.CLOCK,text("rescan","Pindai ulang")));
+        if((page+1)*45<list.size())m.inventory.setItem(53,icon(Material.ARROW,text("next","Berikutnya")));
+        p.openInventory(m.inventory);
     }
     private static final class Editor implements InventoryHolder {
-        final UUID owner;final String id;Inventory inventory;
-        Editor(UUID owner,String id){this.owner=owner;this.id=id;}
+        final UUID owner;final String id;final int page;Inventory inventory;
+        Editor(UUID owner,String id,int page){this.owner=owner;this.id=id;this.page=page;}
         public Inventory getInventory(){return inventory;}
     }
-    private void editor(Player p,String id){
+    private void editor(Player p,String id,int page){
         var a=plugin.editableTransform(id).orElse(null);
-        if(a==null){p.sendMessage("Transform tidak tersedia");return;}
-        var m=new Editor(p.getUniqueId(),id);m.inventory=Bukkit.createInventory(m,27,Component.text("Transform | "+id,NamedTextColor.GOLD));
-        String[] names={"X","Y","Z","Pitch","Yaw","Roll","Scale"};
+        if(a==null){p.sendMessage("Model ini tidak dapat diatur");return;}
+        var m=new Editor(p.getUniqueId(),id,page);m.inventory=Bukkit.createInventory(m,27,Component.text("Atur | "+id,NamedTextColor.GOLD));
+        String[] names={"X","Y","Z","Rotasi X","Rotasi Y","Rotasi Z","Ukuran"};
         float[] values={a.x(),a.y(),a.z(),a.pitch(),a.yaw(),a.roll(),a.scale()};
-        for(int i=0;i<7;i++)m.inventory.setItem(10+i,icon(Material.COMPARATOR,names[i],String.format(Locale.ROOT,"%.2f",values[i]),"Left: increase | Right: decrease"));
-        m.inventory.setItem(18,icon(Material.ARROW,"Back"));m.inventory.setItem(22,icon(Material.ENDER_EYE,"Preview"));m.inventory.setItem(26,icon(Material.REDSTONE,"Reset to default"));p.openInventory(m.inventory);
+        for(int i=0;i<7;i++)m.inventory.setItem(10+i,icon(Material.COMPARATOR,names[i],String.format(Locale.ROOT,"%.2f",values[i]),i>=3&&i<=5?"Langkah: 5°":"Langkah: 0,05","Kiri: tambah  •  Kanan: kurangi"));
+        m.inventory.setItem(18,icon(Material.ARROW,text("back","Kembali")));m.inventory.setItem(22,icon(Material.ENDER_EYE,text("preview","Pratinjau")));m.inventory.setItem(26,icon(Material.REDSTONE,text("reset","Pulihkan nilai awal")));p.openInventory(m.inventory);
     }
     private static final class Registration implements InventoryHolder {
         final UUID owner;Inventory inventory;
@@ -152,9 +197,9 @@ public final class AdminMenu implements Listener {
     }
     private static final CosmeticRegistry.Slot[] REGISTER_SLOTS={CosmeticRegistry.Slot.HAT,CosmeticRegistry.Slot.FACE,CosmeticRegistry.Slot.BACKPACK,CosmeticRegistry.Slot.WINGS,CosmeticRegistry.Slot.HAND,CosmeticRegistry.Slot.BALLOON,CosmeticRegistry.Slot.PET};
     private void registration(Player p){
-        var m=new Registration(p.getUniqueId());m.inventory=Bukkit.createInventory(m,27,Component.text("Register | ItemsAdder",NamedTextColor.GOLD));
-        for(int i=0;i<REGISTER_SLOTS.length;i++)m.inventory.setItem(11+i,icon(Material.NAME_TAG,REGISTER_SLOTS[i].name(),"Click to prepare registration"));
-        m.inventory.setItem(22,icon(Material.ARROW,"Back"));p.openInventory(m.inventory);
+        var m=new Registration(p.getUniqueId());m.inventory=Bukkit.createInventory(m,27,Component.text(text("register-title","Admin | ItemsAdder"),NamedTextColor.GOLD));
+        for(int i=0;i<REGISTER_SLOTS.length;i++)m.inventory.setItem(11+i,icon(Material.NAME_TAG,plugin.label(REGISTER_SLOTS[i]),"Klik untuk menyiapkan perintah"));
+        m.inventory.setItem(22,icon(Material.ARROW,text("back","Kembali")));p.openInventory(m.inventory);
     }
     private static final class Confirm implements InventoryHolder {
         final UUID owner,target;final String cosmetic;final boolean grant;final int page;Inventory inventory;
@@ -190,7 +235,7 @@ public final class AdminMenu implements Listener {
                 if(slot>=11&&slot<11+REGISTER_SLOTS.length){
                     String command="/cosmeticadmin registeria my_cosmetic "+REGISTER_SLOTS[slot-11].name()+" namespace:item";
                     p.closeInventory();
-                    p.sendMessage(Component.text("Click here to edit cosmetic ID and ItemsAdder namespace",NamedTextColor.GOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand(command)));
+                    p.sendMessage(Component.text("Klik untuk mengisi ID kosmetik dan nama item ItemsAdder",NamedTextColor.GOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand(command)));
                 }
             });return;
         }
@@ -200,10 +245,10 @@ public final class AdminMenu implements Listener {
             int slot=e.getRawSlot();boolean left=e.getClick()==ClickType.LEFT;
             Bukkit.getScheduler().runTask(plugin,()->{
                 if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=ed.inventory)return;
-                if(left&&slot==18){catalog(p,0);return;}
+                if(left&&slot==18){catalog(p,ed.page);return;}
                 if(left&&slot==22){plugin.previewCosmetic(p,ed.id);return;}
-                if(left&&slot==26){plugin.editTransform(p,ed.id,-1,0);editor(p,ed.id);return;}
-                if(slot>=10&&slot<=16){int axis=slot-10;float step=axis>=3&&axis<=5?5f:.05f;if(!plugin.editTransform(p,ed.id,axis,left?step:-step))p.sendMessage("Transform outside bounds");editor(p,ed.id);}
+                if(left&&slot==26){plugin.editTransform(p,ed.id,-1,0);editor(p,ed.id,ed.page);return;}
+                if(slot>=10&&slot<=16){int axis=slot-10;float step=axis>=3&&axis<=5?5f:.05f;if(!plugin.editTransform(p,ed.id,axis,left?step:-step))p.sendMessage("Nilai di luar batas atau gagal disimpan");editor(p,ed.id,ed.page);}
             });return;
         }
         if(e.getView().getTopInventory().getHolder() instanceof Imports im){
@@ -225,7 +270,7 @@ public final class AdminMenu implements Listener {
                 else if(left&&slot==45)catalog(p,cm.page-1);
                 else if(left&&slot==53)catalog(p,cm.page+1);
                 else if(left&&slot==50)catalog(p,cm.page);
-                else if(left&&cm.ids.containsKey(slot))editor(p,cm.ids.get(slot));
+                else if(left&&cm.ids.containsKey(slot))editor(p,cm.ids.get(slot),cm.page);
                 else if(!left&&cm.ids.containsKey(slot))plugin.previewCosmetic(p,cm.ids.get(slot));
             });return;
         }
@@ -259,7 +304,7 @@ public final class AdminMenu implements Listener {
             else if(!m.diagnostics&&slot==13)catalog(p,0);
             else if(!m.diagnostics&&slot==14)open(p,true);
             else if(!m.diagnostics&&slot==16)registration(p);
-            else if(!m.diagnostics&&slot==17){p.sendMessage("Journal: plugins/VephilimCosmetic/purchase-journal/");p.sendMessage("Transaksi pending harus diperiksa manual. Jangan ulang pembayaran.");}
+            else if(!m.diagnostics&&slot==24){p.sendMessage("Jurnal: plugins/VephilimCosmetic/purchase-journal/");p.sendMessage("Periksa transaksi tertunda secara manual. Jangan mengulang pembayaran.");}
             else if(!m.diagnostics&&slot==15)p.performCommand("cosmetic");
         });
     }

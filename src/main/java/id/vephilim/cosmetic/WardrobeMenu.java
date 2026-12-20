@@ -1,77 +1,122 @@
 package id.vephilim.cosmetic;
+
+import java.io.File;
 import java.util.*;
+import java.util.function.Consumer;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.*;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.*;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.persistence.PersistentDataType;
+import static net.kyori.adventure.text.format.NamedTextColor.*;
+
 public final class WardrobeMenu implements Listener {
     private final VephilimCosmetic plugin;
-    public WardrobeMenu(VephilimCosmetic plugin){this.plugin=plugin;}
-    private static final class Menu implements InventoryHolder {
-        final UUID owner; final int page; final CosmeticRegistry.Slot category; final boolean ownedOnly; final Map<Integer,String> ids=new HashMap<>();
-        Inventory inventory;
-        Menu(UUID owner,int page,CosmeticRegistry.Slot category,boolean ownedOnly){this.owner=owner;this.page=page;this.category=category;this.ownedOnly=ownedOnly;}
-        public Inventory getInventory(){return inventory;}
+    private final NamespacedKey favoritesKey;
+    private YamlConfiguration config = new YamlConfiguration();
+    private static final String FILE="menus/main.yml";
+    private static final String NS="vephilim_gui";
+    private static final int LIMIT=256;
+    private static final List<CosmeticRegistry.Slot> CATEGORIES=Arrays.stream(CosmeticRegistry.Slot.values())
+            .filter(s->s!=CosmeticRegistry.Slot.BELT).toList();
+
+    public WardrobeMenu(VephilimCosmetic plugin){
+        this.plugin=plugin;
+        favoritesKey=new NamespacedKey(plugin,"favorites");
+        if(!new File(plugin.getDataFolder(),FILE).exists())plugin.saveResource(FILE,false);
+        reload();
     }
-    private static ItemStack icon(Material material,String title,NamedTextColor color,String... lore){
-        return icon(new ItemStack(material),title,color,lore);
-    }
-    private static ItemStack icon(ItemStack source,String title,NamedTextColor color,String... lore){
-        var item=source.clone();var meta=item.getItemMeta();
-        meta.displayName(Component.text(title,color));
-        meta.lore(Arrays.stream(lore).map(s->Component.text(s,NamedTextColor.GRAY)).toList());
-        item.setItemMeta(meta);return item;
-    }
-    public void open(Player player,int requestedPage){openCategories(player,false);}
-    private void open(Player player,int requestedPage,CosmeticRegistry.Slot category,boolean ownedOnly){
-        if(!player.hasPermission("vephilimcosmetic.use"))return;
-        var state=plugin.playerState(player.getUniqueId()).orElse(null);
-        if(state==null){player.sendMessage("Cosmetic data unavailable");return;}
-        var defs=plugin.registry().all().stream().filter(d->category==null||d.slot()==category).filter(d->!ownedOnly||state.owned().contains(d.id())).sorted(Comparator.comparing(CosmeticRegistry.Definition::id)).toList();
-        int page=Math.max(0,Math.min(requestedPage,Math.max(0,(defs.size()-1)/45)));
-        var menu=new Menu(player.getUniqueId(),page,category,ownedOnly);
-        menu.inventory=Bukkit.createInventory(menu,54,Component.text("Wardrobe | "+(category==null?"Semua":plugin.label(category)),NamedTextColor.GOLD));
-        for(int i=0;i<45&&page*45+i<defs.size();i++){
-            var d=defs.get(page*45+i);boolean owned=state.owned().contains(d.id());
-            boolean equipped=d.id().equals(state.equipped().get(d.slot()));
-            boolean allowed=player.hasPermission(d.permission())&&plugin.characterAllows(player,d.id());
-            Material material=!owned||!allowed?Material.GRAY_DYE:equipped?Material.LIME_DYE:Material.NAME_TAG;
-            menu.inventory.setItem(i,icon(plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(material)),d.id(),!owned||!allowed?NamedTextColor.GRAY:equipped?NamedTextColor.GREEN:NamedTextColor.GOLD,d.slot().name(),!owned||!allowed?"Terkunci":equipped?"Sedang dipakai":"Dimiliki",!owned&&allowed&&plugin.cosmeticPrice(d.id()).isPresent()?"Klik kiri: beli "+plugin.cosmeticPrice(d.id()).getAsDouble():d.slot()==CosmeticRegistry.Slot.SPRAY?"Klik kiri: gunakan spray":d.slot()==CosmeticRegistry.Slot.EMOTE?"Klik kiri: gunakan emote":"Klik kiri: pasang/lepas",d.slot()==CosmeticRegistry.Slot.EMOTE?"Cooldown 5 detik":"Klik kanan: preview"));
-            menu.ids.put(i,d.id());
+
+    void reload(){
+        try(var in=new java.io.InputStreamReader(Objects.requireNonNull(plugin.getResource(FILE)),java.nio.charset.StandardCharsets.UTF_8)){
+            var defaults=YamlConfiguration.loadConfiguration(in);
+            if(config.getKeys(false).isEmpty())config=defaults;
+            var candidate=new YamlConfiguration();
+            candidate.load(new File(plugin.getDataFolder(),FILE));
+            for(String view:List.of("main","catalog","presets")){
+                int low=view.equals("catalog")?45:0;
+                int high=view.equals("main")?45:view.equals("catalog")?54:27;
+                var occupied=new HashSet<Integer>();
+                for(String id:Objects.requireNonNull(defaults.getConfigurationSection("slots."+view)).getKeys(false)){
+                    String key="slots."+view+"."+id;
+                    int slot=candidate.getInt(key,-1);
+                    if(!candidate.isInt(key)||slot<low||slot>=high||!occupied.add(slot))throw new IllegalArgumentException(key);
+                }
+            }
+            config=candidate;
+        }catch(Exception ex){
+            plugin.getLogger().warning(FILE+" tidak valid, tetap memakai menu sebelumnya. "+ex.getMessage());
         }
-        for(int i=45;i<54;i++)menu.inventory.setItem(i,icon(Material.BLACK_STAINED_GLASS_PANE," ",NamedTextColor.GRAY));
-        if(page>0)menu.inventory.setItem(45,icon(Material.ARROW,"Sebelumnya",NamedTextColor.GOLD));
-        if((page+1)*45<defs.size())menu.inventory.setItem(53,icon(Material.ARROW,"Berikutnya",NamedTextColor.GOLD));
-        menu.inventory.setItem(47,icon(Material.COMPASS,"Kategori",NamedTextColor.GOLD,"Kembali ke kategori"));
-        menu.inventory.setItem(51,icon(ownedOnly?Material.LIME_DYE:Material.GRAY_DYE,ownedOnly?"Milikku":"Semua kosmetik",NamedTextColor.GOLD,"Klik untuk mengganti filter"));
-        menu.inventory.setItem(48,icon(Material.PAPER,"Halaman "+(page+1)+"/"+Math.max(1,(defs.size()+44)/45),NamedTextColor.GOLD));
-        menu.inventory.setItem(50,icon(Material.BOOK,"Outfit presets",NamedTextColor.GOLD));
-        menu.inventory.setItem(49,icon(Material.BARRIER,"Tutup",NamedTextColor.RED));
-        player.openInventory(menu.inventory);
     }
-    private static final class Categories implements InventoryHolder {
-        final UUID owner; final boolean ownedOnly; Inventory inventory;
-        final Map<Integer,CosmeticRegistry.Slot> slots=new HashMap<>();
-        Categories(UUID owner,boolean ownedOnly){this.owner=owner;this.ownedOnly=ownedOnly;}
+
+    private Set<String> favorites(Player p){
+        String value=p.getPersistentDataContainer().getOrDefault(favoritesKey,PersistentDataType.STRING,"");
+        var result=new TreeSet<String>();
+        for(String id:value.split(","))if(id.matches("[a-z0-9_-]{1,64}"))result.add(id);
+        return result;
+    }
+
+    private void star(Player p,String id){
+        var current=favorites(p);
+        if(!current.remove(id)){
+            current.removeIf(key->plugin.registry().find(key).isEmpty());
+            if(current.size()>=LIMIT){p.sendMessage("Favorit penuh. Lepaskan satu dulu.");return;}
+            current.add(id);
+        }
+        p.getPersistentDataContainer().set(favoritesKey,PersistentDataType.STRING,String.join(",",current));
+    }
+
+    private static ItemStack icon(ItemStack source,String label,NamedTextColor color,String... lore){
+        var item=source.clone();
+        var meta=item.getItemMeta();
+        meta.displayName(Component.text(label,color).decoration(TextDecoration.ITALIC,false));
+        meta.lore(Arrays.stream(lore).filter(s->!s.isBlank()).map(s->Component.text(s,GRAY).decoration(TextDecoration.ITALIC,false)).toList());
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private final class View implements InventoryHolder {
+        final UUID owner;
+        final Inventory inventory;
+        final String view;
+        final boolean custom;
+        final Map<Integer,Consumer<ClickType>> actions=new HashMap<>();
+        View(Player p,String view,int size,String label,char glyph){
+            owner=p.getUniqueId();
+            this.view=view;
+            custom=config.getBoolean("itemsadder",true)&&plugin.packReady(owner)
+                    &&plugin.itemsAdder().resolve(NS+":wings").isPresent();
+            Component title=custom?Component.text("\uE7A0"+glyph,WHITE).font(Key.key(NS+":menu")):Component.text(label,DARK_PURPLE);
+            inventory=Bukkit.createInventory(this,size,title);
+        }
         public Inventory getInventory(){return inventory;}
+        void button(String id,Material fallback,String name,Consumer<Player> action,String... lore){
+            int pos=config.getInt("slots."+view+"."+id);
+            String asset=id.startsWith("set")?"save":id;
+            String key=config.getString("icons."+asset,config.getString("namespace",NS)+":"+asset);
+            var source=custom?plugin.itemsAdder().resolve(key).orElseGet(()->new ItemStack(fallback)):new ItemStack(fallback);
+            inventory.setItem(pos,icon(source,name,id.equals("close")?RED:GOLD,lore));
+            actions.put(pos,type->{
+                Player p=Bukkit.getPlayer(owner);
+                if(p!=null&&type==ClickType.LEFT)action.accept(p);
+            });
+        }
     }
-    private void openCategories(Player p,boolean ownedOnly){
-        var menu=new Categories(p.getUniqueId(),ownedOnly);
-        menu.inventory=Bukkit.createInventory(menu,45,Component.text("Vephilim  ✦  Koleksi",NamedTextColor.DARK_PURPLE));
+
+    public void open(Player p,int ignored){
         var state=plugin.playerState(p.getUniqueId()).orElse(null);
         if(state==null||!p.hasPermission("vephilimcosmetic.use"))return;
+        var v=new View(p,"main",45,"Vephilim  ✦  Koleksi",'\uE7A1');
         var owned=state.owned();
-        for(int j=0;j<45;j++)if(j<9||j>=36||j%9==0||j%9==8)
-            menu.inventory.setItem(j,icon(j%2==0?Material.PURPLE_STAINED_GLASS_PANE:Material.BLACK_STAINED_GLASS_PANE," ",NamedTextColor.GRAY));
-        int[] positions={11,12,13,14,15,20,21,22,23,24,31};
-        int i=0;
-        for(var slot:List.of(CosmeticRegistry.Slot.HAT,CosmeticRegistry.Slot.FACE,CosmeticRegistry.Slot.WINGS,
-                CosmeticRegistry.Slot.BACKPACK,CosmeticRegistry.Slot.HAND,CosmeticRegistry.Slot.BALLOON,
-                CosmeticRegistry.Slot.AURA,CosmeticRegistry.Slot.PET,CosmeticRegistry.Slot.TRAIL,
-                CosmeticRegistry.Slot.EMOTE,CosmeticRegistry.Slot.SPRAY)){
+        var all=plugin.registry().all();
+        for(var slot:CATEGORIES){
             Material material=switch(slot){
                 case HAT->Material.GOLDEN_HELMET;case FACE->Material.SPYGLASS;
                 case BACKPACK->Material.CHEST;case WINGS->Material.ELYTRA;
@@ -80,70 +125,109 @@ public final class WardrobeMenu implements Listener {
                 case PET->Material.BONE;case EMOTE->Material.NOTE_BLOCK;
                 case TRAIL->Material.FIREWORK_STAR;case SPRAY->Material.PAINTING;
             };
-            int pos=positions[i++];
-            var list=plugin.registry().all().stream().filter(d->d.slot()==slot).toList();
+            var list=all.stream().filter(d->d.slot()==slot).toList();
             long count=list.stream().filter(d->owned.contains(d.id())).count();
-            menu.slots.put(pos,slot);
-            menu.inventory.setItem(pos,icon(material,plugin.label(slot),slot==CosmeticRegistry.Slot.WINGS?NamedTextColor.LIGHT_PURPLE:NamedTextColor.GOLD,
-                    "Dimiliki "+count+" / "+list.size(),"Terpasang: "+state.equipped().getOrDefault(slot,"—"),"Klik untuk membuka"));
+            v.button(slot.name().toLowerCase(Locale.ROOT),material,plugin.label(slot),
+                    who->catalog(who,0,slot,false,false,""),"Dimiliki "+count+" / "+list.size(),
+                    "Terpasang: "+state.equipped().getOrDefault(slot,"—"));
         }
-        menu.inventory.setItem(38,icon(Material.CHEST,"Semua kosmetik",NamedTextColor.GOLD));
-        menu.inventory.setItem(39,icon(Material.ENDER_CHEST,"Milikku",NamedTextColor.AQUA));
-        menu.inventory.setItem(41,icon(Material.BOOK,"Preset pakaian",NamedTextColor.GREEN));
-        menu.inventory.setItem(42,icon(Material.BARRIER,"Tutup",NamedTextColor.RED));
-        p.openInventory(menu.inventory);
+        v.button("all",Material.CHEST,"Semua kosmetik",who->catalog(who,0,null,false,false,""));
+        v.button("owned",Material.ENDER_CHEST,"Milikku",who->catalog(who,0,null,true,false,""));
+        v.button("favorites",Material.NETHER_STAR,"Favorit",who->catalog(who,0,null,false,true,""),"Shift + klik kiri pada kosmetik untuk menandai");
+        v.button("search",Material.COMPASS,"Cari kosmetik",this::prompt);
+        v.button("presets",Material.BOOK,"Set pakaian",this::presets);
+        v.button("close",Material.BARRIER,"Tutup",Player::closeInventory);
+        p.openInventory(v.inventory);
     }
-    private static final class Presets implements InventoryHolder {
-        final UUID owner; Inventory inventory;
-        Presets(UUID owner){this.owner=owner;}
-        public Inventory getInventory(){return inventory;}
+
+    private void prompt(Player p){
+        p.closeInventory();
+        p.sendMessage(Component.text("Klik untuk mengetik /cosmetic cari <nama>",GOLD)
+                .clickEvent(ClickEvent.suggestCommand("/cosmetic cari ")));
     }
-    private void openPresets(Player p){
-        var menu=new Presets(p.getUniqueId());
-        menu.inventory=Bukkit.createInventory(menu,27,Component.text("Wardrobe | Presets",NamedTextColor.GOLD));
-        for(int i=1;i<=5;i++)menu.inventory.setItem(9+i,icon(Material.BOOK,"Outfit "+i,NamedTextColor.GOLD,plugin.presetStatus(p.getUniqueId(),i),"Klik kiri: gunakan","Klik kanan: simpan / timpa outfit"));
-        menu.inventory.setItem(26,icon(Material.ARROW,"Kembali",NamedTextColor.GOLD));p.openInventory(menu.inventory);
+    public void search(Player p,String input){
+        String term=input.strip().toLowerCase(Locale.ROOT).replace(' ','_');
+        if(term.isEmpty()||term.length()>64){p.sendMessage("Masukkan nama sepanjang 1–64 karakter.");return;}
+        catalog(p,0,null,false,false,term);
+    }
+    private void catalog(Player p,int requested,CosmeticRegistry.Slot category,boolean ownedOnly,boolean starred,String term){
+        var state=plugin.playerState(p.getUniqueId()).orElse(null);
+        if(state==null||!p.hasPermission("vephilimcosmetic.use"))return;
+        var owned=state.owned();
+        var equipped=state.equipped();
+        var stars=favorites(p);
+        var defs=plugin.registry().all().stream().filter(d->category==null||d.slot()==category)
+            .filter(d->!ownedOnly||owned.contains(d.id())).filter(d->!starred||stars.contains(d.id()))
+            .filter(d->d.id().contains(term)||plugin.label(d.slot()).toLowerCase(Locale.ROOT).replace(' ','_').contains(term))
+            .sorted(Comparator.comparing(CosmeticRegistry.Definition::id)).toList();
+        int pages=Math.max(1,(defs.size()+44)/45);
+        int page=Math.clamp(requested,0,pages-1);
+        String label=(category==null?"Semua":plugin.label(category))+" · "+(page+1)+"/"+pages;
+        var v=new View(p,"catalog",54,label,'\uE7A2');
+        if(defs.isEmpty())v.inventory.setItem(22,icon(new ItemStack(Material.PAPER),"Belum ada kosmetik",GRAY,"Coba kategori atau filter lain."));
+        for(int i=0;i<45&&page*45+i<defs.size();i++){
+            var d=defs.get(page*45+i);
+            String id=d.id();
+            boolean mine=owned.contains(id), worn=id.equals(equipped.get(d.slot()));
+            boolean allowed=p.hasPermission(d.permission())&&plugin.characterAllows(p,id);
+            boolean temporary=d.slot()==CosmeticRegistry.Slot.EMOTE||d.slot()==CosmeticRegistry.Slot.SPRAY;
+            var price=plugin.cosmeticPrice(id);
+            boolean buy=!mine&&allowed&&price.isPresent()&&plugin.getConfig().getBoolean("economy-purchases.enabled",false);
+            var model=plugin.wardrobeIcon(id).orElseGet(()->new ItemStack(Material.NAME_TAG));
+            v.inventory.setItem(i,icon(model,(stars.contains(id)?"★ ":"")+id,!mine||!allowed?GRAY:worn?GREEN:GOLD,
+                plugin.label(d.slot())+" · "+(!mine||!allowed?"Terkunci":worn?"Terpasang":"Dimiliki"),
+                buy?"Klik kiri: beli "+price.getAsDouble():mine&&allowed?"Klik kiri: "+(temporary?"gunakan":worn?"lepas":"pasang"):"",
+                temporary?"":"Klik kanan: coba 15 detik","Shift + klik kiri: "+(stars.contains(id)?"hapus dari":"tambah ke")+" favorit"));
+            v.actions.put(i,type->{
+                if(plugin.registry().find(id).isEmpty())return;
+                if(type==ClickType.RIGHT){if(!temporary)plugin.previewCosmetic(p,id);return;}
+                if(type==ClickType.SHIFT_LEFT)star(p,id);
+                else if(type==ClickType.LEFT){plugin.toggleCosmetic(p,id);if(temporary)return;}
+                catalog(p,page,category,ownedOnly,starred,term);
+            });
+        }
+        if(page>0)v.button("previous",Material.ARROW,"Sebelumnya",q->catalog(q,page-1,category,ownedOnly,starred,term));
+        if(page+1<pages)v.button("next",Material.ARROW,"Berikutnya",q->catalog(q,page+1,category,ownedOnly,starred,term));
+        v.button("home",Material.COMPASS,"Kategori",q->open(q,0),label);
+        v.button("search",Material.SPYGLASS,"Cari kosmetik",this::prompt,term);
+        v.button("favorites",Material.NETHER_STAR,starred?"Favorit aktif":"Hanya favorit",q->catalog(q,0,category,ownedOnly,!starred,term));
+        v.button("filter",Material.HOPPER,ownedOnly?"Tampilkan semua":"Hanya milikku",q->catalog(q,0,category,!ownedOnly,starred,term));
+        v.button("presets",Material.BOOK,"Set pakaian",this::presets);
+        v.button("clear",Material.BRUSH,"Reset filter",q->catalog(q,0,category,false,false,""));
+        v.button("close",Material.BARRIER,"Tutup",Player::closeInventory);
+        p.openInventory(v.inventory);
+    }
+
+    private void presets(Player p){
+        var v=new View(p,"presets",27,"Set pakaian",'\uE7A3');
+        for(int i=1;i<=5;i++){
+            int index=i;
+            String id="set"+index;
+            v.button(id,Material.BOOK,"Set "+index,q->{},plugin.presetStatus(p.getUniqueId(),index),
+                "Klik kiri: gunakan","Klik kanan: simpan / timpa");
+            v.actions.put(config.getInt("slots.presets."+id),type->{
+                if(type==ClickType.SHIFT_LEFT)return;
+                plugin.preset(p,index,type==ClickType.RIGHT);
+                presets(p);
+            });
+        }
+        v.button("back",Material.ARROW,"Kembali",q->open(q,0));
+        p.openInventory(v.inventory);
     }
     @EventHandler public void click(InventoryClickEvent e){
-        if(e.getView().getTopInventory().getHolder() instanceof Presets menu){
-            e.setCancelled(true);
-            if(!(e.getWhoClicked() instanceof Player p)||!menu.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.use")||e.isShiftClick()||(!e.isLeftClick()&&!e.isRightClick()))return;
-            int raw=e.getRawSlot();boolean save=e.isRightClick();
-            Bukkit.getScheduler().runTask(plugin,()->{
-                if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=menu.inventory)return;
-                if(raw==26){open(p,0);return;}
-                if(raw>=10&&raw<=14){plugin.preset(p,raw-9,save);openPresets(p);}
-            });return;
-        }
-        if(e.getView().getTopInventory().getHolder() instanceof Categories categories){
-            e.setCancelled(true);
-            if(!(e.getWhoClicked() instanceof Player p)||!categories.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.use")||!e.isLeftClick()||e.isShiftClick())return;
-            int raw=e.getRawSlot();
-            if(raw!=38&&raw!=39&&raw!=41&&raw!=42&&!categories.slots.containsKey(raw))return;
-            Bukkit.getScheduler().runTask(plugin,()->{
-                if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=categories.inventory)return;
-                if(raw==42){p.closeInventory();return;}
-                if(raw==41){openPresets(p);return;}
-                open(p,0,categories.slots.get(raw),raw==39);
-            });
-            return;
-        }
-        if(!(e.getView().getTopInventory().getHolder() instanceof Menu menu))return;
+        if(!(e.getView().getTopInventory().getHolder() instanceof View v))return;
         e.setCancelled(true);
-        if(!(e.getWhoClicked() instanceof Player p)||!menu.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.use"))return;
-        int slot=e.getRawSlot();if(slot<0||slot>=54||e.isShiftClick()||(!e.isLeftClick()&&!e.isRightClick()))return;
-        boolean preview=e.isRightClick();
+        if(!(e.getWhoClicked() instanceof Player p)||!p.getUniqueId().equals(v.owner))return;
+        var click=e.getClick();
+        if(click!=ClickType.LEFT&&click!=ClickType.RIGHT&&click!=ClickType.SHIFT_LEFT)return;
+        var action=v.actions.get(e.getRawSlot());
+        if(action==null)return;
         Bukkit.getScheduler().runTask(plugin,()->{
-            if(!p.isOnline()||p.getOpenInventory().getTopInventory()!=menu.inventory)return;
-            if(preview){String id=menu.ids.get(slot);if(id!=null)plugin.previewCosmetic(p,id);return;}
-            if(slot==50){openPresets(p);return;}
-            if(slot==49){p.closeInventory();return;}
-            if(slot==45&&menu.page>0){open(p,menu.page-1,menu.category,menu.ownedOnly);return;}
-            if(slot==47){openCategories(p,false);return;}
-            if(slot==51){open(p,0,menu.category,!menu.ownedOnly);return;}
-            if(slot==53){open(p,menu.page+1,menu.category,menu.ownedOnly);return;}
-            String id=menu.ids.get(slot);if(id!=null){plugin.toggleCosmetic(p,id);if(plugin.registry().find(id).map(d->d.slot()!=CosmeticRegistry.Slot.EMOTE&&d.slot()!=CosmeticRegistry.Slot.SPRAY).orElse(true))open(p,menu.page,menu.category,menu.ownedOnly);}
+            if(p.isOnline()&&p.hasPermission("vephilimcosmetic.use")&&p.getOpenInventory().getTopInventory()==v.inventory)
+                action.accept(click);
         });
     }
-    @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu||e.getView().getTopInventory().getHolder() instanceof Categories||e.getView().getTopInventory().getHolder() instanceof Presets)e.setCancelled(true);}
+    @EventHandler public void drag(InventoryDragEvent e){
+        if(e.getView().getTopInventory().getHolder() instanceof View)e.setCancelled(true);
+    }
 }

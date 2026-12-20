@@ -1,0 +1,10 @@
+# Semua posisi dihitung dari nol. Perubahan berlaku setelah /cosmeticadmin reload.
+itemsadder: true
+namespace: vephilim_gui
+# Override ikon per tombol, contoh: icons: { wings: "paket:sayap" }
+icons: {}
+# Gunakan itemsadder: false untuk tampilan vanilla tanpa font latar.
+slots:
+  main: {hat: 11, face: 12, wings: 13, backpack: 14, hand: 15, balloon: 20, aura: 21, pet: 22, trail: 23, emote: 24, spray: 31, all: 37, owned: 38, favorites: 39, search: 40, presets: 41, close: 42}
+  catalog: {previous: 45, search: 46, home: 47, favorites: 48, close: 49, presets: 50, filter: 51, clear: 52, next: 53}
+  presets: {set1: 10, set2: 11, set3: 12, set4: 13, set5: 14, back: 22}

@@ -8,7 +8,9 @@ import org.joml.Vector3f;
 import org.joml.Quaternionf;
 public final class DisplayRenderer implements AutoCloseable {
     private record Key(UUID player,CosmeticRegistry.Slot slot) {}
-    private record Rendered(ItemDisplay entity,Attachment attachment) {}
+    private record Rendered(ItemDisplay entity,Attachment attachment,DisplayAudience audience) {}
+    private final DisplayRecovery recovery=new DisplayRecovery();
+    void configure(org.bukkit.plugin.Plugin plugin,java.util.function.Consumer<Player> restore){recovery.configure(plugin,restore);}
     private double balloonPhase;
     private final Map<Key,Rendered> active = new HashMap<>();
     private static void mainThread() {
@@ -21,6 +23,7 @@ public final class DisplayRenderer implements AutoCloseable {
         hide(player.getUniqueId(),slot);
         ItemDisplay display = player.getWorld().spawn(position(player,slot,attachment,balloonPhase),ItemDisplay.class,e -> {
             e.addScoreboardTag("vephilimcosmetic:display");e.setPersistent(false);
+            if(recovery.plugin()!=null)e.setVisibleByDefault(false);
             e.setGravity(false);
             e.setInvulnerable(true);
             e.setItemStack(item.clone());
@@ -31,7 +34,9 @@ public final class DisplayRenderer implements AutoCloseable {
                 (float)Math.toRadians(attachment.pitch()),(float)Math.toRadians(attachment.yaw()),(float)Math.toRadians(attachment.roll())),
                 new Vector3f(attachment.scale()),new Quaternionf()));
         });
-        active.put(new Key(player.getUniqueId(),slot),new Rendered(display,attachment));
+        var audience=new DisplayAudience(recovery.plugin());
+        active.put(new Key(player.getUniqueId(),slot),new Rendered(display,attachment,audience));
+        audience.sync(player,List.of(display),2);
     }
     private static Location position(Player player,CosmeticRegistry.Slot slot,Attachment a,double phase) {
         Location l = player.getLocation();
@@ -71,8 +76,11 @@ public final class DisplayRenderer implements AutoCloseable {
             Player player = Bukkit.getPlayer(entry.getKey().player());
             var rendered = entry.getValue();
             if(player == null || player.isDead() || !rendered.entity().isValid() || !player.getWorld().equals(rendered.entity().getWorld())) {
-                rendered.entity().remove(); iterator.remove(); continue;
+                rendered.entity().remove(); iterator.remove();
+                if(player!=null)recovery.request(player,rendered.audience().personal());
+                continue;
             }
+            rendered.audience().sync(player,List.of(rendered.entity()),2);
             Location target = position(player,entry.getKey().slot(),rendered.attachment(),balloonPhase);
             Location current = rendered.entity().getLocation();
             if(entry.getKey().slot()==CosmeticRegistry.Slot.PET && current.distanceSquared(target)<16){
@@ -81,7 +89,7 @@ public final class DisplayRenderer implements AutoCloseable {
                 target.setZ(current.getZ()+(target.getZ()-current.getZ())*.45);
             }
             if(current.distanceSquared(target)>0.0001 || Math.abs(current.getYaw()-target.getYaw())>0.5 || Math.abs(current.getPitch()-target.getPitch())>0.5)
-                if(!rendered.entity().teleport(target)){rendered.entity().remove();iterator.remove();}
+                if(!rendered.entity().teleport(target)){rendered.entity().remove();iterator.remove();recovery.request(player,rendered.audience().personal());}
         }
     }
     public void hide(UUID player,CosmeticRegistry.Slot slot) {
@@ -91,12 +99,13 @@ public final class DisplayRenderer implements AutoCloseable {
     }
     public void hideAll(UUID player) {
         mainThread();
+        recovery.cancel(player);
         for(var slot:CosmeticRegistry.Slot.values())hide(player,slot);
     }
     public int activeCount(){mainThread();return active.size();}
     @Override public void close() {
         mainThread();
         for(var value : active.values()) value.entity().remove();
-        active.clear();
+        recovery.clear();active.clear();
     }
 }

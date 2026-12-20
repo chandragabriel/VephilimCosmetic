@@ -10,7 +10,7 @@ public final class TrailEngine {
         }
     }
     private static final class Active {
-        final Player player;final Style style;Location last;
+        final boolean personal=DisplayAudience.previewing();final Player player;final Style style;Location last;
         Active(Player p,Style s){player=p;style=s;last=p.getLocation();}
     }
     private final Map<UUID,Active> active=new HashMap<>();
@@ -27,9 +27,10 @@ public final class TrailEngine {
             double dx=now.getX()-old.getX(),dz=now.getZ()-old.getZ();
             double distance=dx*dx+dz*dz;
             if(distance<0.0025||now.distanceSquared(old)>16)continue;
+            var viewers=DisplayAudience.particles(p,a.personal);
             for(int i=0;i<a.style.points();i++){
                 double t=(double)i/a.style.points();
-                p.getWorld().spawnParticle(a.style.particle(),old.getX()+dx*t,old.getY()+(now.getY()-old.getY())*t+0.15,old.getZ()+dz*t,1,0,0,0,0);
+                for(var viewer:viewers)viewer.spawnParticle(a.style.particle(),old.getX()+dx*t,old.getY()+(now.getY()-old.getY())*t+0.15,old.getZ()+dz*t,1,0,0,0,0);
             }
         }
     }

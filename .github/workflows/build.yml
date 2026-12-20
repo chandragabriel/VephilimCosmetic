@@ -37,14 +37,22 @@ jobs:
           lines = ['### Java test report', str(totals), '### JAR sizes']
           for p in pathlib.Path('build/libs').glob('*.jar'):
               lines.append(f'{p.name}: {p.stat().st_size} bytes')
+          print(lines)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('\n'.join(lines) + '\n')
           PY
-      - name: Upload requested JAR
-        if: (github.event_name == 'workflow_dispatch' && inputs.upload_jar) || (github.event_name == 'push' && github.ref == 'refs/heads/development/1.0.0-rc10.3')
-        uses: actions/upload-artifact@v4
+      - name: Assemble RC11
+        run: |
+          python3 -m pip install Pillow
+          python3 tools/make_gui_pack.py
+          mkdir -p build/bundle
+          cp build/libs/*.jar build/VephilimCosmetic-RC11-ItemsAdder.zip build/VephilimCosmetic-RC11-preview.png docs/RC11.md build/bundle/
+          git archive -o build/bundle/VephilimCosmetic-RC11-source.zip HEAD
+          cd build/bundle
+          sha256sum *.jar *.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
         with:
-          name: VephilimCosmetic
-          path: build/libs/*.jar
-          retention-days: 7
+          name: VephilimCosmetic-RC11
+          path: build/bundle/
+          retention-days: 14
           if-no-files-found: error

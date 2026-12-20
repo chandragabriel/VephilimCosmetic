@@ -8,6 +8,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private CosmeticRegistry registry = new CosmeticRegistry();
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
+    private final SnapshotQueue queue=new SnapshotQueue();
+    private final java.util.concurrent.atomic.AtomicBoolean draining=new java.util.concurrent.atomic.AtomicBoolean();
+    boolean packReady(UUID id){return "SUCCESSFULLY_LOADED".equals(packStatus.get(id));}
     private CosmeticCatalog catalog;
     private WardrobeMenu wardrobe;
     private AdminMenu adminMenu;
@@ -48,9 +51,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(event.getStatus().name().equals("SUCCESSFULLY_LOADED"))getServer().getScheduler().runTask(this,()->{if(p.isOnline())refresh(p);});
     }
     public String registerItemsAdder(org.bukkit.entity.Player admin,String id,CosmeticRegistry.Slot slot,String custom){
-        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
-        if(!id.matches("[a-z0-9_-]{1,64}")||registry.find(id).isPresent()||getConfig().contains("cosmetics."+id))return "Invalid or duplicate cosmetic ID";
-        if(itemsAdder.resolve(custom).isEmpty())return "ItemsAdder model unavailable";
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Akses ditolak";
+        if(!id.matches("[a-z0-9_-]{1,64}")||registry.find(id).isPresent()||getConfig().contains("cosmetics."+id))return "ID kosmetik salah atau sudah terdaftar";
+        if(itemsAdder.resolve(custom).isEmpty())return "Model ItemsAdder tidak tersedia";
         try{Attachment.forSlot(slot);}catch(IllegalArgumentException e){return "Unsupported slot";}
         String path="cosmetics."+id;
         getConfig().set(path+".slot",slot.name());getConfig().set(path+".itemsadder",custom);getConfig().set(path+".permission","vephilimcosmetic.use");
@@ -122,17 +125,24 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(!player.hasPermission("vephilimcosmetic.use")||index<1||index>5)return;
         var id=player.getUniqueId();var state=players.get(id);if(state==null)return;
         try {
-            if(savePreset){presets.save(id,index,state);player.sendMessage("Preset "+index+" saved");return;}
+            if(storageFailures.contains(id)||!allowAction(id))return;
+            if(savePreset){presets.save(id,index,state);player.sendMessage("Preset "+index+" disimpan");return;}
             var outfit=presets.load(id,index);var defs=new ArrayList<CosmeticRegistry.Definition>();
             for(var entry:outfit.entrySet()){
                 var d=registry.find(entry.getValue()).orElse(null);
-                if(d==null||d.slot()==CosmeticRegistry.Slot.EMOTE||d.slot()==CosmeticRegistry.Slot.SPRAY||d.slot()!=entry.getKey()||!state.owned().contains(d.id())||(!player.hasPermission(d.permission())||!characterAllows(player,d.id()))){player.sendMessage("Preset contains unavailable cosmetics");return;}
+                if(d==null||d.slot()==CosmeticRegistry.Slot.EMOTE||d.slot()==CosmeticRegistry.Slot.SPRAY||d.slot()!=entry.getKey()||!regionAllows(player.getLocation(),d.slot())||!state.owned().contains(d.id())||(!player.hasPermission(d.permission())||!characterAllows(player,d.id()))){player.sendMessage("Kosmetik dalam preset tidak tersedia");return;}
                 defs.add(d);
             }
+            var before=state.snapshot();
             for(var slot:CosmeticRegistry.Slot.values())state.unequip(slot);
             for(var d:defs)state.equip(d,player::hasPermission);
-            refresh(player);save(id);player.sendMessage("Preset "+index+" equipped");
-        }catch(IOException e){player.sendMessage("Preset unavailable or not saved");}
+            if(!save(id)){
+                players.put(id,PlayerCosmetics.restore(before));
+                player.sendMessage("Gagal menyimpan. Pakaian sebelumnya dipertahankan.");
+                return;
+            }
+            refresh(player);player.sendMessage("Preset "+index+" dipakai");
+        }catch(IOException e){player.sendMessage("Preset tidak tersedia atau gagal disimpan");}
     }
     private final Map<UUID,org.bukkit.scheduler.BukkitTask> previews=new HashMap<>();
     private void cancelPreview(UUID id){var task=previews.remove(id);if(task!=null)task.cancel();}
@@ -141,10 +151,10 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(!allowAction(player.getUniqueId()))return;
         var d=registry.find(id).orElse(null);if(d==null||!regionAllows(player.getLocation(),d.slot()))return;
         var uuid=player.getUniqueId();
-        if(registry.find(id).map(definition->definition.slot()==CosmeticRegistry.Slot.SPRAY).orElse(false)){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
-        if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
+        if(registry.find(id).map(definition->definition.slot()==CosmeticRegistry.Slot.SPRAY).orElse(false)){if(!playSpray(player,id))player.sendMessage("Arahkan ke dinding atau tunggu jeda grafiti");return;}
+        if(catalog.emote(id).isPresent()){if(!playEmote(player,id))player.sendMessage("Ekspresi tidak tersedia atau masih dalam jeda");return;}
         refresh(player);
-        try {
+        try(var scope=DisplayAudience.preview()) {
             renderer.hide(uuid,d.slot());animations.stop(uuid,d.slot());
             if(d.slot()==CosmeticRegistry.Slot.AURA)auras.hide(uuid);
             if(d.slot()==CosmeticRegistry.Slot.TRAIL)trails.hide(uuid);
@@ -153,9 +163,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             else if(bedrockFallback(player,id).isPresent())renderer.show(player,d.slot(),bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(d.slot()));
             else if(WINGS_ID.equals(id)&&wings!=null)playRig(player,d.slot(),id,wings);
             else if(imported.containsKey(id)){var r=imported.get(id);playRig(player,d.slot(),id,r);}
-            else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}showModel(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
+            else {var model=catalog.model(id);if(model.isEmpty())throw new IllegalStateException("Model tidak tersedia: "+id);showModel(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
             previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
-            player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
+            player.closeInventory();player.sendMessage("Pratinjau: "+id+" (15 detik)");
         }catch(RuntimeException e){refresh(player);getLogger().log(java.util.logging.Level.WARNING,"Preview failed",e);}
     }
     public boolean playEmote(org.bukkit.entity.Player player,String id){
@@ -222,11 +232,11 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(state==null)return;
         registry.find(id).ifPresent(d->{
             if(!state.owned().contains(id)){purchaseCosmetic(player,d,state);return;}
-            if(d.slot()==CosmeticRegistry.Slot.EMOTE){if(!playEmote(player,id))player.sendMessage("Emote unavailable or on cooldown");return;}
-            if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,id))player.sendMessage("Spray unavailable; aim at a wall or wait for cooldown");return;}
+            if(d.slot()==CosmeticRegistry.Slot.EMOTE){if(!playEmote(player,id))player.sendMessage("Ekspresi tidak tersedia atau masih dalam jeda");return;}
+            if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,id))player.sendMessage("Arahkan ke dinding atau tunggu jeda grafiti");return;}
             var before=state.snapshot();
             if(id.equals(state.equipped().get(d.slot()))) state.unequip(d.slot());
-            else if(!regionAllows(player.getLocation(),d.slot())||!characterAllows(player,d.id())||!state.equip(d,player::hasPermission)) {player.sendMessage("Cosmetic locked");return;}
+            else if(!regionAllows(player.getLocation(),d.slot())||!characterAllows(player,d.id())||!state.equip(d,player::hasPermission)) {player.sendMessage("Kosmetik terkunci");return;}
             if(!save(player.getUniqueId())){players.put(player.getUniqueId(),PlayerCosmetics.restore(before));player.sendMessage(chat("storage-failed","Penyimpanan gagal."));return;}
             refresh(player);
         });
@@ -309,6 +319,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             return "Reload gagal, katalog lama tetap aktif. Cek console.";
         }
         reloadConfig();
+        wardrobe.reload();
+        adminMenu.reload();
+        if(!messages.reload())admin.sendMessage("messages.yml gagal dimuat. Pesan sebelumnya dipertahankan.");
         animations.setPassengerEnabled(getConfig().getBoolean("animation.passenger-attachment",true));
         purchaseQuotes.clear();
         syncItemsAdder(false);
@@ -316,7 +329,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         return "Dimuat ulang: "+registry.size()+" kosmetik. Model IA tidak tersedia: "+missingModelCount();
     }
     public String reloadRig(org.bukkit.entity.Player admin,String id){
-        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Akses ditolak";
         String result=registerRig(id,true);
         if(result.startsWith("Registered ")){
             for(var p:getServer().getOnlinePlayers()){
@@ -328,7 +341,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         return result;
     }
     public String importRig(org.bukkit.entity.Player admin,String id){
-        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Akses ditolak";
         return registerRig(id);
     }
     private String registerRig(String id){return registerRig(id,false);}
@@ -449,6 +462,11 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         for(var world:getServer().getWorlds())for(var entity:world.getEntitiesByClass(org.bukkit.entity.ItemDisplay.class))if(cosmeticEntity(entity))entity.remove();
         saveDefaultConfig();
+        java.util.function.Consumer<org.bukkit.entity.Player> recover=p->{
+            if(p.isOnline()&&!p.isDead()&&!previews.containsKey(p.getUniqueId()))refresh(p);
+        };
+        renderer.configure(this,recover);
+        animations.configure(this,recover);
         animations.setPassengerEnabled(getConfig().getBoolean("animation.passenger-attachment",true));
         if(!new java.io.File(getDataFolder(),"messages.yml").exists())saveResource("messages.yml",false);
         messages=new Messages(new java.io.File(getDataFolder(),"messages.yml"));
@@ -481,7 +499,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         getServer().getScheduler().runTaskTimer(this,()->syncItemsAdder(false),40L,200L);
         for (String name : new String[]{"cosmetic", "cosmeticadmin"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor((sender, command, label, args) -> {
-                if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
+                if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Khusus pemain"); return true; }
                 if(!player.hasPermission(name.equals("cosmeticadmin")?"vephilimcosmetic.admin":"vephilimcosmetic.use")||!allowAction(player.getUniqueId()))return true;
                 if(name.equals("cosmeticadmin")&&args.length==1&&args[0].equalsIgnoreCase("reloadmessages")){boolean ok=messages.reload();sender.sendMessage(ok?chat("reload","Pesan berhasil dimuat ulang."):chat("reload-failed","Konfigurasi pesan tidak valid."));return true;}
                 if(name.equals("cosmeticadmin")&&args.length==1&&args[0].equalsIgnoreCase("reload")){player.sendMessage(reloadAll(player));return true;}
@@ -489,26 +507,28 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                     player.sendMessage(reloadRig(player,args[1]));return true;
                 }
                 if(name.equals("cosmeticadmin")&&args.length==4&&args[0].equalsIgnoreCase("registeria")){
-                    if(!player.hasPermission("vephilimcosmetic.admin")){player.sendMessage("Permission denied");return true;}
+                    if(!player.hasPermission("vephilimcosmetic.admin")){player.sendMessage("Akses ditolak");return true;}
                     try{player.sendMessage(registerItemsAdder(player,args[1],CosmeticRegistry.Slot.valueOf(args[2].toUpperCase(Locale.ROOT)),args[3]));}
-                    catch(IllegalArgumentException e){player.sendMessage("Invalid slot or cosmetic definition");}
+                    catch(IllegalArgumentException e){player.sendMessage("Slot atau konfigurasi kosmetik tidak valid");}
                     return true;
                 }
                 if(name.equals("cosmeticadmin")&&args.length==0){
-                    if(player.hasPermission("vephilimcosmetic.admin"))adminMenu.open(player);else player.sendMessage("Permission denied");
+                    if(player.hasPermission("vephilimcosmetic.admin"))adminMenu.open(player);else player.sendMessage("Akses ditolak");
                     return true;
                 }
                 var state = players.get(player.getUniqueId());
                 if (state == null) { sender.sendMessage(chat("unavailable","Data kosmetik tidak tersedia.")); return true; }
                 if (name.equals("cosmetic") && args.length == 0) { wardrobe.open(player,0); }
+                else if(name.equals("cosmetic")&&args.length>=2&&args[0].equalsIgnoreCase("cari"))
+                    wardrobe.search(player,String.join(" ",Arrays.copyOfRange(args,1,args.length)));
                 else if (name.equals("cosmeticadmin") && sender.hasPermission("vephilimcosmetic.admin") && args.length == 2 && args[0].equalsIgnoreCase("grant")) {
-                    registry.find(args[1]).ifPresentOrElse(d -> { sender.sendMessage("Grant: "+cosmeticApi.change(player.getUniqueId(),d.id(),CosmeticApi.Action.GRANT)); }, () -> sender.sendMessage("Unknown cosmetic"));
+                    registry.find(args[1]).ifPresentOrElse(d -> { sender.sendMessage("Grant: "+cosmeticApi.change(player.getUniqueId(),d.id(),CosmeticApi.Action.GRANT)); }, () -> sender.sendMessage("Kosmetik tidak ditemukan"));
                 } else if (name.equals("cosmetic") && sender.hasPermission("vephilimcosmetic.use") && args.length == 2 && args[0].equalsIgnoreCase("equip")) {
                     registry.find(args[1]).ifPresentOrElse(d -> {
-                        if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,d.id()))sender.sendMessage("Spray unavailable");}
-                        else if(catalog.emote(d.id()).isPresent()){if(!playEmote(player,d.id()))sender.sendMessage("Emote unavailable or on cooldown");}
+                        if(d.slot()==CosmeticRegistry.Slot.SPRAY){if(!playSpray(player,d.id()))sender.sendMessage("Grafiti tidak tersedia");}
+                        else if(catalog.emote(d.id()).isPresent()){if(!playEmote(player,d.id()))sender.sendMessage("Ekspresi tidak tersedia atau masih dalam jeda");}
                         else sender.sendMessage("Equip: "+cosmeticApi.change(player.getUniqueId(),d.id(),CosmeticApi.Action.EQUIP));
-                    }, () -> sender.sendMessage("Unknown cosmetic"));
+                    }, () -> sender.sendMessage("Kosmetik tidak ditemukan"));
                 } else if (name.equals("cosmetic") && args.length == 1 && args[0].equalsIgnoreCase("clear")) {
                     var before=state.snapshot();
                     for (var slot : CosmeticRegistry.Slot.values()) state.unequip(slot);
@@ -519,7 +539,16 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         }
         getServer().getScheduler().runTaskTimer(this, () -> {
             for (UUID id : List.copyOf(players.keySet())) {
-                if (save(id) && getServer().getPlayer(id) == null) players.remove(id);
+                if(storageFailures.contains(id)||getServer().getPlayer(id)==null){
+                    if(save(id)&&getServer().getPlayer(id)==null)players.remove(id);
+                }else queue.offer(id,players.get(id).snapshot());
+            }
+            if(draining.compareAndSet(false,true)){
+                var log=getLogger();
+                getServer().getScheduler().runTaskAsynchronously(this,()->{
+                    try{queue.drain(store,(id,ex)->log.log(java.util.logging.Level.SEVERE,"Autosave gagal: "+id,ex));}
+                    finally{draining.set(false);}
+                });
             }
         }, 1200L, 1200L);
     }
@@ -531,7 +560,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private boolean save(UUID id) {
         var state = players.get(id);
         if (state == null) return true;
-        try { store.save(id,state.snapshot()); storageFailures.remove(id); return true; }
+        try { queue.commit(store,id,state.snapshot()); storageFailures.remove(id); return true; }
         catch (IOException e) { storageFailures.add(id); getLogger().log(java.util.logging.Level.SEVERE,"Cannot save cosmetics: "+id,e); return false; }
     }
     private final java.util.concurrent.ConcurrentMap<UUID,PlatformHook.Platform> platforms=new java.util.concurrent.ConcurrentHashMap<>();

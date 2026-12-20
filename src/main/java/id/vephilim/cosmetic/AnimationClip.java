@@ -7,7 +7,7 @@ public final class AnimationClip {
             if(scale<=0 || scale>8) throw new IllegalArgumentException("Invalid scale");
         }
         public static final Pose IDENTITY=new Pose(0,0,0,0,0,0,1);
-        private static float mix(float a,float b,double t){return (float)(a+(b-a)*t);}
+        private static float mix(float a,float b,double t){return (float)(a+((double)b-a)*t);}
         public Pose interpolate(Pose b,double t){
             return new Pose(mix(x,b.x,t),mix(y,b.y,t),mix(z,b.z,t),mix(pitch,b.pitch,t),mix(yaw,b.yaw,t),mix(roll,b.roll,t),mix(scale,b.scale,t));
         }
@@ -38,11 +38,14 @@ public final class AnimationClip {
         var first=frames.getFirst();var last=frames.getLast();
         if(t<=first.time())return first.pose();
         if(t>=last.time())return last.pose();
-        for(int i=1;i<frames.size();i++){
-            var b=frames.get(i);var a=frames.get(i-1);
-            if(t<=b.time())return a.pose().interpolate(b.pose(),(t-a.time())/(b.time()-a.time()));
+        int low=0,high=frames.size()-1;
+        while(high-low>1){
+            int mid=(low+high)>>>1;
+            if(frames.get(mid).time()<t)low=mid;else high=mid;
         }
-        return last.pose();
+        var a=frames.get(low);
+        var b=frames.get(high);
+        return a.pose().interpolate(b.pose(),(t-a.time())/(b.time()-a.time()));
     }
     public Set<String> bones(){return tracks.keySet();}
 }

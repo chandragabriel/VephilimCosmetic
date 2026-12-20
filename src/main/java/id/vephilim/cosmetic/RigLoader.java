@@ -15,24 +15,19 @@ public final class RigLoader {
             if(root.get("schema").getAsInt()!=1)throw new IllegalArgumentException("Unsupported schema");
             var rawBones=root.getAsJsonArray("bones");
             if(rawBones.isEmpty()||rawBones.size()>64)throw new IllegalArgumentException("Rig must contain 1-64 bones");
-            var seen=new HashSet<String>();
-            var bones=new ArrayList<BoneRig.Bone>();
+            var hierarchy=new RigHierarchy();
+            for(var value:rawBones)hierarchy.add(value.getAsJsonObject());
+            var rig=new BoneRig(hierarchy.bones);
+            var scales=hierarchy.scales;
             var models=new HashMap<String,ItemStack>();
-            var scales=new HashMap<String,Float>();
             for(var value:rawBones){
                 var b=value.getAsJsonObject();String id=b.get("id").getAsString();
-                if(!seen.add(id))throw new IllegalArgumentException("Duplicate bone");
-                var pos=b.getAsJsonArray("position");
-                if(!b.get("parent").isJsonNull())throw new IllegalArgumentException("Only flat rigs supported");
-                bones.add(new BoneRig.Bone(id,null,new AnimationClip.Pose(pos.get(0).getAsFloat(),pos.get(1).getAsFloat(),pos.get(2).getAsFloat(),0,0,0,1)));
-                float scale=b.get("geometryScale").getAsFloat();
-                new AnimationClip.Pose(0,0,0,0,0,0,scale);scales.put(id,scale);
+                if(b.get("model").isJsonNull())continue; // pivot-only group
                 var item=new ItemStack(Material.PAPER);var meta=item.getItemMeta();
                 meta.setItemModel(Objects.requireNonNull(NamespacedKey.fromString(b.get("model").getAsString())));
                 item.setItemMeta(meta);models.put(id,item);
             }
-            if(bones.isEmpty())throw new IllegalArgumentException("Empty rig");
-            var rig=new BoneRig(bones);
+            if(models.isEmpty())throw new IllegalArgumentException("Rig has no display models");
             for(var value:root.getAsJsonArray("animations")){
                 var a=value.getAsJsonObject();if(animation!=null&&!a.get("name").getAsString().equals(animation))continue;
                 Map<String,List<AnimationClip.Keyframe>> tracks=new HashMap<>();
@@ -43,7 +38,7 @@ public final class RigLoader {
                     if(raw.has(id)&&raw.getAsJsonArray(id).size()>12000)throw new IllegalArgumentException("Too many keyframes");
                     if(raw.has(id))for(var frame:raw.getAsJsonArray(id)){
                         var k=frame.getAsJsonObject();var r=k.getAsJsonArray("rotation");
-                        frames.add(new AnimationClip.Keyframe(k.get("time").getAsDouble(),new AnimationClip.Pose(0,0,0,r.get(0).getAsFloat(),r.get(1).getAsFloat(),r.get(2).getAsFloat(),scales.get(id))));
+                        frames.add(new AnimationClip.Keyframe(k.get("time").getAsDouble(),new AnimationClip.Pose(0,0,0,RigHierarchy.angle(r,0),RigHierarchy.angle(r,1),RigHierarchy.angle(r,2),scales.get(id))));
                     }
                     if(frames.isEmpty())frames.add(new AnimationClip.Keyframe(0,new AnimationClip.Pose(0,0,0,0,0,0,scales.get(id))));
                     tracks.put(id,frames);

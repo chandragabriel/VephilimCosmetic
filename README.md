@@ -1,6 +1,8 @@
+> RC11: [Panduan instalasi dan pengujian](docs/RC11.md).
+
 # VephilimCosmetic
 
-Native cosmetic engine for Paper 1.21.11 / Java 21. Release candidate 1.0.0-RC9.8; runtime qualification pending.
+Native cosmetic engine for Paper 1.21.11 / Java 21. Release candidate 1.0.0-RC11; runtime qualification pending.
 
 ## Features
 - Inventory wardrobe, ownership, previews and five presets.
