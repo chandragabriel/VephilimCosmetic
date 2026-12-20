@@ -5,7 +5,7 @@ import org.bukkit.event.player.*;
 import java.util.*;
 import java.io.IOException;
 public final class VephilimCosmetic extends JavaPlugin implements Listener {
-    private final CosmeticRegistry registry = new CosmeticRegistry();
+    private CosmeticRegistry registry = new CosmeticRegistry();
     private final Map<UUID,PlayerCosmetics> players = new HashMap<>();
     private PlayerDataStore store;
     private CosmeticCatalog catalog;
@@ -179,7 +179,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private final Map<UUID,PurchaseQuote> purchaseQuotes=new HashMap<>();
     private final Set<UUID> uncertainPurchases=new HashSet<>();
     public OptionalDouble cosmeticPrice(String id){
-        double price=getConfig().getDouble("cosmetics."+id+".price",-1);
+        double price=definitions.getDouble(id+".price",-1);
         return Double.isFinite(price)&&price>0&&price<=1_000_000_000&&java.math.BigDecimal.valueOf(price).stripTrailingZeros().scale()<=2?OptionalDouble.of(price):OptionalDouble.empty();
     }
     private PurchaseJournal purchaseJournal;
@@ -231,16 +231,90 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             refresh(player);
         });
     }
-    private final Map<String,RigLoader.Loaded> imported=new HashMap<>();
+    private Map<String,RigLoader.Loaded> imported=new HashMap<>();
     private java.nio.file.Path importRoot(){return getDataFolder().toPath().resolve("imported-rigs");}
-    public List<String> importCandidates(){
-        try{
-            java.nio.file.Files.createDirectories(importRoot());
-            try(var stream=java.nio.file.Files.list(importRoot())){
-                return stream.filter(p->java.nio.file.Files.isDirectory(p,java.nio.file.LinkOption.NOFOLLOW_LINKS))
-                    .map(p->p.getFileName().toString()).filter(id->id.matches("[a-z0-9_-]{1,64}")).sorted().limit(256).toList();
+    private org.bukkit.configuration.file.YamlConfiguration labels,definitions;
+    String label(CosmeticRegistry.Slot slot){
+        return labels.getString(slot.name().toLowerCase(Locale.ROOT),slot.name());
+    }
+    private java.nio.file.Path dir(String path){return getDataFolder().toPath().resolve(path);}
+    private List<String> roots(){return List.of("imported-rigs","cosmetics/wings","cosmetics/backpack");}
+    private Map<String,String> scan() throws IOException {
+        var found=new TreeMap<String,String>();
+        for(String path:roots()){
+            var root=dir(path);
+            java.nio.file.Files.createDirectories(root);
+            try(var stream=java.nio.file.Files.list(root)){
+                for(var child:stream.filter(p->java.nio.file.Files.isDirectory(p,java.nio.file.LinkOption.NOFOLLOW_LINKS)).toList()){
+                    String id=child.getFileName().toString();
+                    if(!id.matches("[a-z0-9_-]{1,64}")||!java.nio.file.Files.exists(child.resolve("rig.json")))continue;
+                    if(found.putIfAbsent(id,path)!=null)throw new IOException("ID rig ganda: "+id);
+                    if(found.size()>256)throw new IOException("Maksimal 256 rig");
+                }
             }
-        }catch(IOException e){getLogger().warning("Cannot list imported rigs: "+e.getMessage());return List.of();}
+        }
+        return found;
+    }
+    public List<String> importCandidates(){
+        try{return List.copyOf(scan().keySet());}catch(IOException e){getLogger().warning(e.getMessage());return List.of();}
+    }
+    private void readFolder(java.nio.file.Path folder,String slot) throws Exception {
+        java.nio.file.Files.createDirectories(folder);
+        try(var files=java.nio.file.Files.list(folder)){
+            for(var file:files.filter(p->p.toString().endsWith(".yml")&&java.nio.file.Files.isRegularFile(p,java.nio.file.LinkOption.NOFOLLOW_LINKS)).sorted().toList()){
+                var yaml=new org.bukkit.configuration.file.YamlConfiguration();
+                yaml.load(file.toFile());
+                for(String id:yaml.getKeys(false)){
+                    var entry=yaml.getConfigurationSection(id);
+                    if(entry==null||definitions.contains(id)||!id.matches("[a-z0-9_-]{1,64}"))throw new IOException("ID invalid/ganda: "+file+" / "+id);
+                    if(slot!=null){
+                        if(!slot.equalsIgnoreCase(entry.getString("slot",slot)))throw new IOException("Slot salah: "+file);
+                        entry.set("slot",slot);
+                    }else if(!entry.isString("slot"))throw new IOException("Slot wajib: "+file);
+                    definitions.set(id,entry);
+                }
+            }
+        }
+    }
+    private void loadFolders(org.bukkit.configuration.file.YamlConfiguration cfg,boolean strict) throws Exception {
+        labels=new org.bukkit.configuration.file.YamlConfiguration();
+        labels.load(dir("menus/categories.yml").toFile());
+        definitions=new org.bukkit.configuration.file.YamlConfiguration();
+        var old=cfg.getConfigurationSection("cosmetics");
+        if(old!=null)for(String id:old.getKeys(false))definitions.set(id,old.get(id));
+        readFolder(dir("cosmetics"),null);
+        for(var slot:CosmeticRegistry.Slot.values())if(slot!=CosmeticRegistry.Slot.BELT)
+            readFolder(dir("cosmetics/"+slot.name().toLowerCase(Locale.ROOT)),slot.name());
+        catalog=new CosmeticCatalog(definitions,registry);
+        loadWings();
+        if(strict&&wings==null&&java.nio.file.Files.exists(dir("rigs/animated_wings/rig.json")))throw new IOException("animated_wings invalid");
+        for(var entry:scan().entrySet()){
+            String result=registerRig(entry.getKey(),false,entry.getValue());
+            if(!result.startsWith("Registered ")){
+                if(strict)throw new IOException(entry.getKey()+" / "+result);
+                getLogger().warning(entry.getKey()+" / "+result);
+            }
+        }
+    }
+    String reloadAll(org.bukkit.entity.Player admin){
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Akses ditolak";
+        var r=registry;var c=catalog;var i=imported;var w=wings;var l=labels;var d=definitions;
+        try{
+            var cfg=new org.bukkit.configuration.file.YamlConfiguration();
+            cfg.load(dir("config.yml").toFile());
+            registry=new CosmeticRegistry();imported=new HashMap<>();wings=null;
+            loadFolders(cfg,true);
+        }catch(Exception ex){
+            registry=r;catalog=c;imported=i;wings=w;labels=l;definitions=d;
+            getLogger().warning("Reload gagal: "+ex);
+            return "Reload gagal, katalog lama tetap aktif. Cek console.";
+        }
+        reloadConfig();
+        animations.setPassengerEnabled(getConfig().getBoolean("animation.passenger-attachment",true));
+        purchaseQuotes.clear();
+        syncItemsAdder(false);
+        for(var p:getServer().getOnlinePlayers())refresh(p);
+        return "Dimuat ulang: "+registry.size()+" kosmetik. Model IA tidak tersedia: "+missingModelCount();
     }
     public String reloadRig(org.bukkit.entity.Player admin,String id){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
@@ -262,19 +336,27 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     private String registerRig(String id,boolean replace){
         if(!id.matches("[a-z0-9_-]{1,64}")||(registry.find(id).isPresent()&&!(replace&&imported.containsKey(id))))return "Invalid or duplicate ID";
         try{
-            var root=importRoot().toRealPath();var file=root.resolve(id).resolve("rig.json");
+            String source=scan().get(id);
+            if(source==null)return "Rig tidak ditemukan";
+            return registerRig(id,replace,source);
+        }catch(IOException ex){return ex.getMessage();}
+    }
+    private String registerRig(String id,boolean replace,String source){
+        try{
+            var root=dir(source).toRealPath();var file=root.resolve(id).resolve("rig.json");
             if(!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!file.toRealPath().startsWith(root))return "Missing or invalid rig.json";
             var settings=file.resolveSibling("cosmetic.yml");
-            String animation=null;var slot=CosmeticRegistry.Slot.WINGS;String permission="vephilimcosmetic.use";
+            String animation=null;var slot=source.endsWith("/backpack")?CosmeticRegistry.Slot.BACKPACK:CosmeticRegistry.Slot.WINGS;String permission="vephilimcosmetic.use";
             if(java.nio.file.Files.exists(settings,java.nio.file.LinkOption.NOFOLLOW_LINKS)){
                 if(!java.nio.file.Files.isRegularFile(settings,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!settings.toRealPath().startsWith(root)||java.nio.file.Files.size(settings)>16384)return "Invalid cosmetic.yml";
                 var yaml=new org.bukkit.configuration.file.YamlConfiguration();
                 try{yaml.load(settings.toFile());}catch(org.bukkit.configuration.InvalidConfigurationException e){return "Invalid cosmetic.yml";}
                 animation=yaml.getString("animation");
-                slot=CosmeticRegistry.Slot.valueOf(yaml.getString("slot","WINGS").toUpperCase(Locale.ROOT));
+                slot=CosmeticRegistry.Slot.valueOf(yaml.getString("slot",slot.name()).toUpperCase(Locale.ROOT));
                 if(slot!=CosmeticRegistry.Slot.WINGS&&slot!=CosmeticRegistry.Slot.BACKPACK)return "Unsupported animated slot";
                 permission=yaml.getString("permission","vephilimcosmetic.use");
             }
+            if(!source.equals("imported-rigs")&&!source.endsWith("/"+slot.name().toLowerCase(Locale.ROOT)))return "Slot tidak sesuai folder";
             var loaded=RigLoader.load(file,animation);
             var definition=new CosmeticRegistry.Definition(id,slot,permission);
             if(imported.containsKey(id)){
@@ -374,9 +456,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         if(!messages.reload())getLogger().warning("Invalid messages.yml; using fallback messages");
         purchaseJournal=new PurchaseJournal(getDataFolder().toPath().resolve("purchase-journal"));
         getLogger().info("ItemsAdder integration: "+itemsAdder.status()+" ("+itemsAdder.version()+")");
-        catalog = new CosmeticCatalog(getConfig().getConfigurationSection("cosmetics"), registry);
-        loadWings();
-        for(String id:importCandidates())getLogger().info(registerRig(id));
+        if(!dir("menus/categories.yml").toFile().exists())saveResource("menus/categories.yml",false);
+        try{loadFolders(getConfig(),false);}catch(Exception ex){throw new IllegalStateException("Invalid cosmetic folders",ex);}
         presets=new PresetStore(getDataFolder().toPath().resolve("presets"));
         store = new PlayerDataStore(getDataFolder().toPath().resolve("players"));
         getServer().getPluginManager().registerEvents(this,this);
@@ -404,6 +485,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
                 if(!player.hasPermission(name.equals("cosmeticadmin")?"vephilimcosmetic.admin":"vephilimcosmetic.use")||!allowAction(player.getUniqueId()))return true;
                 if(name.equals("cosmeticadmin")&&args.length==1&&args[0].equalsIgnoreCase("reloadmessages")){boolean ok=messages.reload();sender.sendMessage(ok?chat("reload","Pesan berhasil dimuat ulang."):chat("reload-failed","Konfigurasi pesan tidak valid."));return true;}
+                if(name.equals("cosmeticadmin")&&args.length==1&&args[0].equalsIgnoreCase("reload")){player.sendMessage(reloadAll(player));return true;}
                 if(name.equals("cosmeticadmin")&&args.length==2&&args[0].equalsIgnoreCase("reloadrig")){
                     player.sendMessage(reloadRig(player,args[1]));return true;
                 }

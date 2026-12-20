@@ -1,6 +1,6 @@
 plugins { java }
 group = "id.vephilim"
-version = "1.0.0-RC10.2"
+version = "1.0.0-RC10.3"
 repositories {
     mavenCentral()
     maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }

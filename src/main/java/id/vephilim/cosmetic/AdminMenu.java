@@ -48,6 +48,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
             m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
             m.inventory.setItem(16,icon(Material.NAME_TAG,"Register ItemsAdder","Select cosmetic slot"));
+            m.inventory.setItem(20,icon(Material.CLOCK,"Muat ulang kosmetik","Baca ulang config, kategori dan rig"));
             m.inventory.setItem(17,icon(Material.GOLD_INGOT,"Economy","Pembelian: "+(plugin.getConfig().getBoolean("economy-purchases.enabled",false)?"Aktif":"Nonaktif"),"Klik untuk informasi transaksi"));
             m.inventory.setItem(22,icon(Material.BARRIER,"Close"));
         }
@@ -251,6 +252,7 @@ public final class AdminMenu implements Listener {
             if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=m.inventory)return;
             if(slot==22){if(m.diagnostics)open(p);else p.closeInventory();}
             else if(m.diagnostics&&slot==23)open(p,true);
+            else if(!m.diagnostics&&slot==20){p.sendMessage(plugin.reloadAll(p));open(p);}
             else if(!m.diagnostics&&slot==10)players(p,0);
             else if(!m.diagnostics&&slot==11)catalog(p,0);
             else if(!m.diagnostics&&slot==12)imports(p,0);
