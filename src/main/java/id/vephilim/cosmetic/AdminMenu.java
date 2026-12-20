@@ -44,7 +44,7 @@ public final class AdminMenu implements Listener {
             m.inventory.setItem(10,icon(Material.PLAYER_HEAD,"Manage players","Click to manage online players"));
             m.inventory.setItem(11,icon(Material.CHEST,"Manage cosmetics","Click to inspect cosmetic catalog"));
             m.inventory.setItem(12,icon(Material.WRITABLE_BOOK,"Import models","Click to scan imported-rigs"));
-            m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Click to select static model"));
+            m.inventory.setItem(13,icon(Material.COMPASS,"Model editor","Click to select model"));
             m.inventory.setItem(14,icon(Material.REDSTONE,"Diagnostics","Click to inspect"));
             m.inventory.setItem(15,icon(Material.BOOK,"Player wardrobe","Click to open"));
             m.inventory.setItem(16,icon(Material.NAME_TAG,"Register ItemsAdder","Select cosmetic slot"));
@@ -107,7 +107,7 @@ public final class AdminMenu implements Listener {
             var d=defs.get(page*45+i);
             var item=plugin.wardrobeIcon(d.id()).orElseGet(()->new ItemStack(Material.PAPER));
             var meta=item.getItemMeta();meta.displayName(Component.text(d.id(),NamedTextColor.GOLD));
-            meta.lore(List.of("Category: "+d.slot(),"Permission: "+d.permission(),"Model: "+plugin.cosmeticType(d.id()),"Online owners: "+plugin.onlineOwners(d.id()),"Right click: preview","Left click: edit static transform").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
+            meta.lore(List.of("Category: "+d.slot(),"Permission: "+d.permission(),"Model: "+plugin.cosmeticType(d.id()),"Online owners: "+plugin.onlineOwners(d.id()),"Right click: preview","Left click: edit transform").stream().map(s->Component.text(s,NamedTextColor.GRAY)).toList());
             item.setItemMeta(meta);m.inventory.setItem(i,item);m.ids.put(i,d.id());
         }
         if(page>0)m.inventory.setItem(45,icon(Material.ARROW,"Previous"));
@@ -126,7 +126,7 @@ public final class AdminMenu implements Listener {
         var m=new Imports(p.getUniqueId(),page);m.inventory=Bukkit.createInventory(m,54,Component.text("Admin | Import Wings",NamedTextColor.GOLD));
         for(int i=0;i<45&&page*45+i<list.size();i++){
             String id=list.get(page*45+i);boolean registered=plugin.registry().find(id).isPresent();
-            m.inventory.setItem(i,icon(registered?Material.LIME_DYE:Material.PAPER,id,registered?"Registered / ID in use":"Click to validate and register"));if(!registered)m.ids.put(i,id);
+            m.inventory.setItem(i,icon(registered?Material.LIME_DYE:Material.PAPER,id,registered?"Klik untuk reload rig impor":"Click to validate and register"));m.ids.put(i,id);
         }
         m.inventory.setItem(45,icon(Material.ARROW,"Previous"));m.inventory.setItem(49,icon(Material.BARRIER,"Back"));m.inventory.setItem(50,icon(Material.CLOCK,"Rescan"));m.inventory.setItem(53,icon(Material.ARROW,"Next"));p.openInventory(m.inventory);
     }
@@ -137,7 +137,7 @@ public final class AdminMenu implements Listener {
     }
     private void editor(Player p,String id){
         var a=plugin.editableTransform(id).orElse(null);
-        if(a==null){p.sendMessage("Only static models can be edited");return;}
+        if(a==null){p.sendMessage("Transform tidak tersedia");return;}
         var m=new Editor(p.getUniqueId(),id);m.inventory=Bukkit.createInventory(m,27,Component.text("Transform | "+id,NamedTextColor.GOLD));
         String[] names={"X","Y","Z","Pitch","Yaw","Roll","Scale"};
         float[] values={a.x(),a.y(),a.z(),a.pitch(),a.yaw(),a.roll(),a.scale()};
@@ -210,7 +210,7 @@ public final class AdminMenu implements Listener {
             if(!(e.getWhoClicked() instanceof Player p)||!im.owner.equals(p.getUniqueId())||!p.hasPermission("vephilimcosmetic.admin")||e.getClick()!=ClickType.LEFT)return;
             int slot=e.getRawSlot();Bukkit.getScheduler().runTask(plugin,()->{
                 if(!p.isOnline()||!p.hasPermission("vephilimcosmetic.admin")||p.getOpenInventory().getTopInventory()!=im.inventory)return;
-                if(slot==49)open(p);else if(slot==45)imports(p,im.page-1);else if(slot==53)imports(p,im.page+1);else if(slot==50)imports(p,im.page);else if(im.ids.containsKey(slot)){p.sendMessage(plugin.importRig(p,im.ids.get(slot)));imports(p,im.page);}
+                if(slot==49)open(p);else if(slot==45)imports(p,im.page-1);else if(slot==53)imports(p,im.page+1);else if(slot==50)imports(p,im.page);else if(im.ids.containsKey(slot)){p.sendMessage(plugin.reloadRig(p,im.ids.get(slot)));imports(p,im.page);}
             });return;
         }
         if(e.getView().getTopInventory().getHolder() instanceof CatalogMenu cm){

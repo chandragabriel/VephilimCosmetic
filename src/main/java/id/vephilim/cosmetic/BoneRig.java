@@ -6,6 +6,12 @@ public final class BoneRig {
         public Bone { if(id==null||id.isBlank()) throw new IllegalArgumentException("Invalid bone"); Objects.requireNonNull(bind); }
     }
     private final List<Bone> bones;
+    private final Matrix4f adjustment=new Matrix4f();
+    BoneRig adjusted(Attachment a){
+        var copy=new BoneRig(bones);
+        copy.adjustment.rotateXYZ((float)Math.toRadians(a.pitch()),(float)Math.toRadians(a.yaw()),(float)Math.toRadians(a.roll())).scale(a.scale());
+        return copy;
+    }
     public BoneRig(List<Bone> bones) {
         if(bones.isEmpty()||bones.size()>64) throw new IllegalArgumentException("Invalid rig size");
         Set<String> seen=new HashSet<>();
@@ -22,7 +28,7 @@ public final class BoneRig {
     public Map<String,Matrix4f> sample(AnimationClip clip,double seconds) {
         Map<String,Matrix4f> result=new LinkedHashMap<>();
         for(var bone:bones) {
-            var transform=bone.parent()==null?new Matrix4f():new Matrix4f(result.get(bone.parent()));
+            var transform=bone.parent()==null?new Matrix4f(adjustment):new Matrix4f(result.get(bone.parent()));
             transform.mul(matrix(bone.bind())).mul(matrix(clip.sample(bone.id(),seconds)));
             result.put(bone.id(),transform);
         }

@@ -73,8 +73,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         return count;
     }
     public Optional<Attachment> editableTransform(String id){
-        if(catalog.model(id).isEmpty())return Optional.empty();
-        var base=catalog.attachment(id);var path="transform-overrides."+id+".";
+        boolean animated=imported.containsKey(id)||(WINGS_ID.equals(id)&&wings!=null);
+        if(!animated&&catalog.model(id).isEmpty())return Optional.empty();
+        var base=animated?new Attachment(0,0,-.25f,0,0,0,1):catalog.attachment(id);var path="transform-overrides."+id+".";
         return Optional.of(new Attachment((float)getConfig().getDouble(path+"x",base.x()),(float)getConfig().getDouble(path+"y",base.y()),(float)getConfig().getDouble(path+"z",base.z()),(float)getConfig().getDouble(path+"pitch",base.pitch()),(float)getConfig().getDouble(path+"yaw",base.yaw()),(float)getConfig().getDouble(path+"roll",base.roll()),(float)getConfig().getDouble(path+"scale",base.scale())));
     }
     public boolean editTransform(org.bukkit.entity.Player admin,String id,int axis,float delta){
@@ -150,8 +151,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             if(catalog.trail(id).isPresent())trails.show(player,catalog.trail(id).orElseThrow());
             else if(catalog.aura(id).isPresent())auras.show(player,catalog.aura(id).orElseThrow());
             else if(bedrockFallback(player,id).isPresent())renderer.show(player,d.slot(),bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(d.slot()));
-            else if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
-            else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());}
+            else if(WINGS_ID.equals(id)&&wings!=null)playRig(player,d.slot(),id,wings);
+            else if(imported.containsKey(id)){var r=imported.get(id);playRig(player,d.slot(),id,r);}
             else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}showModel(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
             previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
             player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
@@ -241,12 +242,25 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             }
         }catch(IOException e){getLogger().warning("Cannot list imported rigs: "+e.getMessage());return List.of();}
     }
+    public String reloadRig(org.bukkit.entity.Player admin,String id){
+        if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
+        String result=registerRig(id,true);
+        if(result.startsWith("Registered ")){
+            for(var p:getServer().getOnlinePlayers()){
+                var state=players.get(p.getUniqueId());
+                if(state!=null&&(state.equipped().containsValue(id)||previews.containsKey(p.getUniqueId())))refresh(p);
+            }
+            return "Rig dimuat ulang: "+id;
+        }
+        return result;
+    }
     public String importRig(org.bukkit.entity.Player admin,String id){
         if(!admin.hasPermission("vephilimcosmetic.admin"))return "Permission denied";
         return registerRig(id);
     }
-    private String registerRig(String id){
-        if(!id.matches("[a-z0-9_-]{1,64}")||registry.find(id).isPresent())return "Invalid or duplicate ID";
+    private String registerRig(String id){return registerRig(id,false);}
+    private String registerRig(String id,boolean replace){
+        if(!id.matches("[a-z0-9_-]{1,64}")||(registry.find(id).isPresent()&&!(replace&&imported.containsKey(id))))return "Invalid or duplicate ID";
         try{
             var root=importRoot().toRealPath();var file=root.resolve(id).resolve("rig.json");
             if(!java.nio.file.Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!file.toRealPath().startsWith(root))return "Missing or invalid rig.json";
@@ -262,7 +276,10 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 permission=yaml.getString("permission","vephilimcosmetic.use");
             }
             var loaded=RigLoader.load(file,animation);
-            registry.register(new CosmeticRegistry.Definition(id,slot,permission));
+            var definition=new CosmeticRegistry.Definition(id,slot,permission);
+            if(imported.containsKey(id)){
+                if(!registry.find(id).orElseThrow().equals(definition))return "Slot atau permission berubah. Restart diperlukan.";
+            }else registry.register(definition);
             imported.put(id,loaded);return "Registered "+id;
         }catch(IOException|RuntimeException e){getLogger().warning("Rig import failed for "+id+": "+e.getMessage());return "Invalid rig or animation; check console";}
     }
@@ -387,6 +404,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                 if (!(sender instanceof org.bukkit.entity.Player player)) { sender.sendMessage("Player only"); return true; }
                 if(!player.hasPermission(name.equals("cosmeticadmin")?"vephilimcosmetic.admin":"vephilimcosmetic.use")||!allowAction(player.getUniqueId()))return true;
                 if(name.equals("cosmeticadmin")&&args.length==1&&args[0].equalsIgnoreCase("reloadmessages")){boolean ok=messages.reload();sender.sendMessage(ok?chat("reload","Pesan berhasil dimuat ulang."):chat("reload-failed","Konfigurasi pesan tidak valid."));return true;}
+                if(name.equals("cosmeticadmin")&&args.length==2&&args[0].equalsIgnoreCase("reloadrig")){
+                    player.sendMessage(reloadRig(player,args[1]));return true;
+                }
                 if(name.equals("cosmeticadmin")&&args.length==4&&args[0].equalsIgnoreCase("registeria")){
                     if(!player.hasPermission("vephilimcosmetic.admin")){player.sendMessage("Permission denied");return true;}
                     try{player.sendMessage(registerItemsAdder(player,args[1],CosmeticRegistry.Slot.valueOf(args[2].toUpperCase(Locale.ROOT)),args[3]));}
@@ -490,6 +510,10 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             if(!allowed.equals(permissionViews.get(player.getUniqueId()))||!blockedSlots(player.getLocation()).equals(regionViews.get(player.getUniqueId()))||PlatformHook.detect(player.getUniqueId())!=platforms.get(player.getUniqueId()))refresh(player);
         }
     }
+    private void playRig(org.bukkit.entity.Player player,CosmeticRegistry.Slot slot,String id,RigLoader.Loaded model){
+        var a=editableTransform(id).orElseThrow();
+        animations.play(player,slot,a,model.rig().adjusted(a),model.clip(),model.models());
+    }
     private void showModel(org.bukkit.entity.Player player,CosmeticRegistry.Slot slot,org.bukkit.inventory.ItemStack item,Attachment a){
         if(!animations.staticWing(player,slot,item,a))renderer.show(player,slot,item,a);
     }
@@ -513,8 +537,8 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                     else if(catalog.aura(id).isPresent()){auras.show(player,catalog.aura(id).orElseThrow());}
                     else if(bedrockFallback(player,id).isPresent()){renderer.show(player,slot,bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(slot));}
                     else if (WINGS_ID.equals(id) && wings != null) {
-                        animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
-                    } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> showModel(player,slot,item,editableTransform(id).orElseThrow()));
+                        playRig(player,slot,id,wings);
+                    } else if(imported.containsKey(id)){var r=imported.get(id);playRig(player,slot,id,r);} else catalog.model(id).ifPresent(item -> showModel(player,slot,item,editableTransform(id).orElseThrow()));
                 } catch (RuntimeException e) {
                     getLogger().log(java.util.logging.Level.WARNING,"Cannot render cosmetic "+id,e);
                 }
