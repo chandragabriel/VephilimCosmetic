@@ -232,7 +232,6 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         });
     }
     private Map<String,RigLoader.Loaded> imported=new HashMap<>();
-    private java.nio.file.Path importRoot(){return getDataFolder().toPath().resolve("imported-rigs");}
     private org.bukkit.configuration.file.YamlConfiguration labels,definitions;
     String label(CosmeticRegistry.Slot slot){
         return labels.getString(slot.name().toLowerCase(Locale.ROOT),slot.name());
@@ -276,7 +275,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             }
         }
     }
-    private void loadFolders(org.bukkit.configuration.file.YamlConfiguration cfg,boolean strict) throws Exception {
+    private void loadFolders(org.bukkit.configuration.ConfigurationSection cfg,boolean strict) throws Exception {
         labels=new org.bukkit.configuration.file.YamlConfiguration();
         labels.load(dir("menus/categories.yml").toFile());
         definitions=new org.bukkit.configuration.file.YamlConfiguration();
