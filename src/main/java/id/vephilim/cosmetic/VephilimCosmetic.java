@@ -152,7 +152,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             else if(bedrockFallback(player,id).isPresent())renderer.show(player,d.slot(),bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(d.slot()));
             else if(WINGS_ID.equals(id)&&wings!=null)animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
             else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,d.slot(),new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());}
-            else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}renderer.show(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
+            else {var model=catalog.model(id);if(model.isEmpty()){refresh(player);return;}showModel(player,d.slot(),model.get(),editableTransform(id).orElseThrow());}
             previews.put(uuid,getServer().getScheduler().runTaskLater(this,()->{previews.remove(uuid);if(player.isOnline())refresh(player);},300L));
             player.closeInventory();player.sendMessage("Preview: "+id+" (15 seconds)");
         }catch(RuntimeException e){refresh(player);getLogger().log(java.util.logging.Level.WARNING,"Preview failed",e);}
@@ -351,7 +351,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         for(var world:getServer().getWorlds())for(var entity:world.getEntitiesByClass(org.bukkit.entity.ItemDisplay.class))if(cosmeticEntity(entity))entity.remove();
         saveDefaultConfig();
-        animations.setPassengerEnabled(getConfig().getBoolean("animation.passenger-attachment",false));
+        animations.setPassengerEnabled(getConfig().getBoolean("animation.passenger-attachment",true));
         if(!new java.io.File(getDataFolder(),"messages.yml").exists())saveResource("messages.yml",false);
         messages=new Messages(new java.io.File(getDataFolder(),"messages.yml"));
         if(!messages.reload())getLogger().warning("Invalid messages.yml; using fallback messages");
@@ -490,6 +490,9 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
             if(!allowed.equals(permissionViews.get(player.getUniqueId()))||!blockedSlots(player.getLocation()).equals(regionViews.get(player.getUniqueId()))||PlatformHook.detect(player.getUniqueId())!=platforms.get(player.getUniqueId()))refresh(player);
         }
     }
+    private void showModel(org.bukkit.entity.Player player,CosmeticRegistry.Slot slot,org.bukkit.inventory.ItemStack item,Attachment a){
+        if(!animations.staticWing(player,slot,item,a))renderer.show(player,slot,item,a);
+    }
     private void refresh(org.bukkit.entity.Player player) {
         platforms.put(player.getUniqueId(),PlatformHook.detect(player.getUniqueId()));
         regionViews.put(player.getUniqueId(),blockedSlots(player.getLocation()));
@@ -511,7 +514,7 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
                     else if(bedrockFallback(player,id).isPresent()){renderer.show(player,slot,bedrockFallback(player,id).orElseThrow(),Attachment.forSlot(slot));}
                     else if (WINGS_ID.equals(id) && wings != null) {
                         animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),wings.rig(),wings.clip(),wings.models());
-                    } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> renderer.show(player,slot,item,editableTransform(id).orElseThrow()));
+                    } else if(imported.containsKey(id)){var r=imported.get(id);animations.play(player,slot,new Attachment(0,0,-.25f,0,0,0,1),r.rig(),r.clip(),r.models());} else catalog.model(id).ifPresent(item -> showModel(player,slot,item,editableTransform(id).orElseThrow()));
                 } catch (RuntimeException e) {
                     getLogger().log(java.util.logging.Level.WARNING,"Cannot render cosmetic "+id,e);
                 }
@@ -558,3 +561,4 @@ public final class VephilimCosmetic extends JavaPlugin implements Listener {
         players.clear();
     }
 }
+

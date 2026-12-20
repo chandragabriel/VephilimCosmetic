@@ -1,3 +1,5 @@
+animation:
+  passenger-attachment: true
 cosmetics:
   demo_hat:
     slot: HAT
@@ -51,3 +53,4 @@ cosmetics:
     slot: SPRAY
     material: PAPER
     permission: vephilimcosmetic.use
+
