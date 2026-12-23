@@ -1,0 +1,9 @@
+# ID wardrobe yang sudah disiapkan di HMCCosmetics. Kosong sampai admin memilih.
+room: ''
+# Alihkan menu utama HMCCosmetics ke GUI Vephilim. Submenu dye tetap milik HMC.
+replace-main-menu: true
+# Harga per ID HMC. Gunakan /cosmeticadmin price beanie 5000
+prices: {}
+# Opsional, petakan hak beli RC11 ke ID HMC (ID HMC sebagai kunci).
+# legacy: {beanie: demo_hat}
+legacy: {}

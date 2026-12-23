@@ -1,12 +1,14 @@
 plugins { java }
 group = "id.vephilim"
-version = "1.0.0-RC11"
+version = "2.0.0-RC1"
 repositories {
+    maven("https://repo.hibiscusmc.com/releases/") { content { includeGroup("com.hibiscusmc") } }
     mavenCentral()
     maven("https://api.modrinth.com/maven") { content { includeGroup("maven.modrinth") } }
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 dependencies {
+    compileOnly("com.hibiscusmc:HMCCosmetics:2.9.1") { isTransitive = false }
     compileOnly("maven.modrinth:placeholderapi:2.11.6")
     testImplementation("org.joml:joml:1.10.8")
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -24,3 +26,12 @@ tasks.processResources {
 }
 tasks.jar { isPreserveFileTimestamps = false; isReproducibleFileOrder = true }
 
+
+// Keep the legacy sources for regression tests, never load or ship their renderer.
+tasks.jar {
+    include("plugin.yml", "addon.yml", "menus/main.yml")
+    listOf("HmcAddon","HmcMenu","HmcShop","ShopRules","VaultHook","ItemsAdderHook",
+        "PurchaseJournal","PlayerDataStore","CosmeticRegistry").forEach {
+        include("id/vephilim/cosmetic/$it*.class")
+    }
+}

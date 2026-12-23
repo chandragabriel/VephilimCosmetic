@@ -1,15 +1,17 @@
 name: VephilimCosmetic
 version: '${version}'
-main: id.vephilim.cosmetic.VephilimCosmetic
+main: id.vephilim.cosmetic.HmcAddon
 api-version: '1.21.11'
-softdepend: [ItemsAdder, ModelEngine, LuckPerms, floodgate, PlaceholderAPI, Vault, WorldGuard, Geyser-Spigot]
+depend: [HMCCosmetics]
+softdepend: [Vault, ItemsAdder]
 commands:
-  cosmetic:
-    description: Open cosmetic wardrobe
+  vcosmetic:
+    aliases: [vcos, vephilimcosmetic]
+    description: Koleksi, toko dan ruang ganti
     permission: vephilimcosmetic.use
   cosmeticadmin:
-    description: Open cosmetic administration
     permission: vephilimcosmetic.admin
+    description: Atur toko dan ruang ganti
 permissions:
   vephilimcosmetic.use:
     default: true
