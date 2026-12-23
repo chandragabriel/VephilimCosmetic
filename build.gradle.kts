@@ -1,6 +1,6 @@
 plugins { java }
 group = "id.vephilim"
-version = "2.0.0-RC1"
+version = "2.0.0-RC2"
 repositories {
     maven("https://repo.hibiscusmc.com/releases/") { content { includeGroup("com.hibiscusmc") } }
     mavenCentral()
@@ -30,7 +30,7 @@ tasks.jar { isPreserveFileTimestamps = false; isReproducibleFileOrder = true }
 // Keep the legacy sources for regression tests, never load or ship their renderer.
 tasks.jar {
     include("plugin.yml", "addon.yml", "menus/main.yml")
-    listOf("HmcAddon","HmcMenu","HmcShop","ShopRules","VaultHook","ItemsAdderHook",
+    listOf("HmcAddon","HmcRig","HmcMotion","HmcMenu","HmcShop","ShopRules","VaultHook","ItemsAdderHook",
         "PurchaseJournal","PlayerDataStore","CosmeticRegistry").forEach {
         include("id/vephilim/cosmetic/$it*.class")
     }

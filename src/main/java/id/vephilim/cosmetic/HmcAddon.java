@@ -18,6 +18,7 @@ public final class HmcAddon extends JavaPlugin implements Listener {
     YamlConfiguration settings;
     HmcShop shop;
     private HmcMenu menu;
+    private HmcRig rigs;
     private final Set<UUID> packs = new HashSet<>();
     private final ItemsAdderHook ia = new ItemsAdderHook();
     ItemsAdderHook itemsAdder() { return ia; }
@@ -25,11 +26,13 @@ public final class HmcAddon extends JavaPlugin implements Listener {
 
     @Override public void onEnable() {
         if (!file().exists()) saveResource("addon.yml", false);
+        rigs = new HmcRig(this);
         shop = new HmcShop(this);
         menu = new HmcMenu(this);
         if (!reloadAddon()) { getServer().getPluginManager().disablePlugin(this); return; }
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(menu, this);
+        Bukkit.getScheduler().runTaskTimer(this, rigs::tick, 2L, 2L);
     }
 
     private File file() { return new File(getDataFolder(),"addon.yml"); }
@@ -38,6 +41,7 @@ public final class HmcAddon extends JavaPlugin implements Listener {
         try {
             var next = new YamlConfiguration();
             next.load(file());
+            rigs.reload(next.getBoolean("rig-enabled",true));
             settings = next;
             menu.reload();
             for (Player p : Bukkit.getOnlinePlayers()) shop.attach(p);
@@ -49,12 +53,14 @@ public final class HmcAddon extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
+        if (rigs != null) rigs.stop();
         if (shop != null) for (Player p : Bukkit.getOnlinePlayers()) shop.detach(p);
     }
     @EventHandler(priority=EventPriority.LOWEST)
     public void join(PlayerJoinEvent e) { shop.attach(e.getPlayer()); }
     @EventHandler(priority=EventPriority.MONITOR)
     public void quit(PlayerQuitEvent e) {
+        rigs.forget(e.getPlayer().getUniqueId());
         packs.remove(e.getPlayer().getUniqueId());
         shop.detach(e.getPlayer());
     }

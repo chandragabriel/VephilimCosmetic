@@ -7,3 +7,4 @@ prices: {}
 # Opsional, petakan hak beli RC11 ke ID HMC (ID HMC sebagai kunci).
 # legacy: {beanie: demo_hat}
 legacy: {}
+rig-enabled: true

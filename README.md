@@ -1,4 +1,4 @@
-# VephilimCosmetic 2.0.0-RC1 • Addon HMCCosmetics
+# VephilimCosmetic 2.0.0-RC2 • Addon HMCCosmetics
 
 Paper 1.21.11, Java 21. Build dengan Gradle 8.14.3 dan perintah `gradle clean build`.
 Branch ini mengganti mesin RC11. Kode renderer lama dipertahankan untuk pengujian regresi saja dan dikecualikan dari JAR.
@@ -23,3 +23,20 @@ Branch ini mengganti mesin RC11. Kode renderer lama dipertahankan untuk pengujia
 ## Uji penerimaan sebelum produksi
 
 Gunakan dua akun untuk mengamati backpack saat berjalan, berlari, jongkok, berputar, teleport dan relog. Bandingkan hasil dengan equip langsung dari HMC. Periksa izin ruang dan lokasi keluar, menu tanpa pack, penolakan saldo, perubahan harga, klik ganda, koneksi ulang serta item yang hilang dari katalog. Hentikan server dan pulihkan backup jika perlu rollback. Rekonsiliasi pembayaran baru sebelum memulihkan data lama.
+
+## Rig RC2 • Paper Java 1.21.11
+
+Pakai hanya satu JAR VephilimCosmetic. Cadangkan data dan matikan server sebelum menggabungkan folder plugins dari ZIP. Paket tidak menyertakan JAR dependency. Untuk demo, ItemsAdder wajib menggabungkan folder vephilim_rig. Jalankan /iazip setelah startup, distribusikan pack terbaru dan reconnect. Periksa log "HMC backpack rigs" bernilai dua ID. Tidak perlu memasang ulang ZIP GUI opsional jika sudah memakai GUI RC11.
+
+- Demo vp_aurora_wings dan vp_tidal_tail memakai slot BACKPACK secara bergantian. Berikan izin hmccosmetics.vp_aurora_wings atau hmccosmetics.vp_tidal_tail untuk tes tanpa pembelian. Untuk toko gunakan /cosmeticadmin price vp_aurora_wings 5000 dan /cosmeticadmin price vp_tidal_tail 3500. Harga tersebut hanya contoh.
+- Uji lewat /vcos dengan dua pemain. Periksa idle, sprint, lompat, terbang/gliding, ganti kosmetik, hide, wardrobe, lepas, relog dan restart. Pastikan tidak ada model ganda. Periksa posisi pada skin dan skala server yang digunakan.
+- HMC 2.9.1 mengurus mount, rotasi, sesi dan daftar penonton. Addon mengirim perubahan model melalui UserBackpackManager.setItem pada 10 fps hanya untuk ID terdaftar. Saat wardrobe, HMC menampilkan model dasar statis. Backpack dengan firstperson-item tidak dianimasikan. Tidak ada rig pada slot selain BACKPACK. Rig terkompilasi menggunakan rotasi multi-sumbu Java 1.21.11. Bedrock dan client lebih lama belum diuji.
+- Untuk mematikan animasi, tambahkan rig-enabled: false di addon.yml lalu /cosmeticadmin reload. RC1 memakai nilai default aktif jika kunci belum ada. Untuk menghapus demo, hapus masing-masing manifest, config rig_vp_* di HMCCosmetics dan folder contents/vephilim_rig khusus demo setelah server dimatikan. Jangan hapus model kustom lain. Buat ulang pack.
+
+### Konversi model milik sendiri
+
+Gunakan Python 3.10+ dengan hmc_rig.py dan bbmodel_import.py dalam folder yang sama. Dari repo jalankan:
+
+    python tools/hmc_rig.py output --input sayap.bbmodel --name sayap --offset 0 -19 -6
+
+Pakai ID baru yang tidak bentrok. Tanpa --input, tool membuat kedua demo. Parameter offset mengatur translasi head model. Pakai folder output kosong, periksa file sebelum digabungkan. Model memakai format Blockbench 4.5 dengan kubus dalam grup, satu PNG tertanam, bind pose tanpa rotasi, keyframe rotasi numerik linear atau catmullrom. Namai animasi idle (wajib), run, jump dan fly. Klip lain diabaikan. Tidak mendukung mesh, ekspresi, kanal posisi/scale atau model dengan rotasi bind. Tool mengolah hierarki menjadi frame resource pack sebelum instalasi. Untuk penyesuaian offset, buat ulang file dan jalankan /iazip lagi.
