@@ -1,4 +1,4 @@
-# VephilimCosmetic 2.0.0-RC2 • Addon HMCCosmetics
+# VephilimCosmetic 2.0.0-RC3 • Addon HMCCosmetics
 
 Paper 1.21.11, Java 21. Build dengan Gradle 8.14.3 dan perintah `gradle clean build`.
 Branch ini mengganti mesin RC11. Kode renderer lama dipertahankan untuk pengujian regresi saja dan dikecualikan dari JAR.
@@ -40,3 +40,20 @@ Gunakan Python 3.10+ dengan hmc_rig.py dan bbmodel_import.py dalam folder yang s
     python tools/hmc_rig.py output --input sayap.bbmodel --name sayap --offset 0 -19 -6
 
 Pakai ID baru yang tidak bentrok. Tanpa --input, tool membuat kedua demo. Parameter offset mengatur translasi head model. Pakai folder output kosong, periksa file sebelum digabungkan. Model memakai format Blockbench 4.5 dengan kubus dalam grup, satu PNG tertanam, bind pose tanpa rotasi, keyframe rotasi numerik linear atau catmullrom. Namai animasi idle (wajib), run, jump dan fly. Klip lain diabaikan. Tidak mendukung mesh, ekspresi, kanal posisi/scale atau model dengan rotasi bind. Tool mengolah hierarki menjadi frame resource pack sebelum instalasi. Untuk penyesuaian offset, buat ulang file dan jalankan /iazip lagi.
+
+## RC3 • Pendaftaran kosmetik dan akses admin
+
+Daftarkan model terlebih dahulu di ItemsAdder jika diperlukan. Buat plugins/HMCCosmetics/cosmetics/koleksi.yml dengan ID yang belum dipakai. Contoh untuk item ItemsAdder yang sudah ada:
+
+```yaml
+mahkota:
+  slot: HELMET
+  permission: hmccosmetics.mahkota
+  item:
+    material: itemsadder:vephilim:mahkota
+    name: "<gold>Mahkota"
+```
+
+Ganti vephilim:mahkota dengan namespace dan ID yang terpasang. Restart server. Jika memakai reload HMC, lanjutkan dengan /cosmeticadmin reload. Buka /vcos lalu Semua kosmetik. Harga bersifat opsional. Tetapkan melalui klik kanan item sebagai admin atau /cosmeticadmin price mahkota 5000.
+
+OP secara default atau pemain dengan vephilimcosmetic.admin bisa memakai item di GUI, toko dan preset tanpa membayar. Tombol Milikku juga memuat seluruh katalog untuk admin. Addon tidak menulis kepemilikan permanen untuk akses ini. Untuk item dengan izin unik hmccosmetics.<id> yang memenuhi aturan toko, addon memberi izin sesi agar HMC dapat memeriksa akses. Izin kustom lain hanya memperoleh akses langsung melalui GUI addon dan bisa dilepas oleh pemeriksaan HMC saat relog atau keluar dari wardrobe. Izin masuk ruang tetap mengikuti HMC. Pencabutan admin diperiksa setiap detik dan pada interaksi katalog. Hak admin juga mencakup pengaturan harga dan ruang. Jangan berikan kepada pemain biasa.

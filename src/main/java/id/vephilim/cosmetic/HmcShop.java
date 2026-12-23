@@ -39,7 +39,29 @@ final class HmcShop {
         return ShopRules.validPrice(amount) && supported(c) ? amount : 0;
     }
 
+    private final Set<UUID> admins = new HashSet<>();
+
+    boolean admin(Player p) {
+        return p.hasPermission("vephilimcosmetic.admin");
+    }
+
+    boolean syncRole(Player p) {
+        boolean prior = admins.contains(p.getUniqueId());
+        if (prior == admin(p)) return false;
+        attach(p);
+        if (!prior) return true;
+        var user = HMCCosmeticsAPI.getUser(p.getUniqueId());
+        if (user == null) return true;
+        for (var slot : List.copyOf(user.getSlotsWithCosmetics())) {
+            var c = user.getCosmetic(slot);
+            if (c != null && !user.canEquipCosmetic(c,true))
+                HMCCosmeticsAPI.unequipCosmetic(user,slot);
+        }
+        return true;
+    }
+
     void detach(Player p) {
+        admins.remove(p.getUniqueId());
         var attachment = grants.remove(p.getUniqueId());
         if (attachment != null) p.removeAttachment(attachment);
         quotes.remove(p.getUniqueId());
@@ -48,6 +70,8 @@ final class HmcShop {
     void attach(Player p) {
         detach(p);
         var id = p.getUniqueId();
+        boolean admin = admin(p);
+        if (admin) admins.add(id);
         try {
             var owned = store.load(id).owned();
             var mappings = addon.settings.getConfigurationSection("legacy");
@@ -56,7 +80,7 @@ final class HmcShop {
             var permissions = p.addAttachment(addon);
             grants.put(id, permissions);
             for (var c : HMCCosmeticsAPI.getAllCosmetics()) {
-                if ((owned.contains(c.getId()) || old.contains(addon.settings.getString("legacy."+c.getId(),"")))
+                if ((admin || owned.contains(c.getId()) || old.contains(addon.settings.getString("legacy."+c.getId(),"")))
                         && supported(c)) permissions.setPermission(c.getPermission(), true);
             }
         } catch (IOException ex) {
@@ -66,6 +90,7 @@ final class HmcShop {
 
     void buy(Player p, Cosmetic c) {
         var id = p.getUniqueId();
+        if (admin(p)) { quotes.remove(id); return; }
         String item = c.getId();
         double amount = price(c);
         var provider = VaultHook.provider();

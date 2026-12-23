@@ -1,6 +1,6 @@
 plugins { java }
 group = "id.vephilim"
-version = "2.0.0-RC2"
+version = "2.0.0-RC3"
 repositories {
     maven("https://repo.hibiscusmc.com/releases/") { content { includeGroup("com.hibiscusmc") } }
     mavenCentral()

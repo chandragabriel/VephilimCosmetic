@@ -3,6 +3,12 @@ package id.vephilim.cosmetic;
 import java.math.BigDecimal;
 
 final class ShopRules {
+    enum Action { EQUIP, BUY, LOCKED }
+    static Action action(boolean admin, boolean permitted, boolean priced) {
+        if (admin || permitted) return Action.EQUIP;
+        return priced ? Action.BUY : Action.LOCKED;
+    }
+
     static boolean validPrice(double value) {
         return Double.isFinite(value) && value > 0 && value <= 1_000_000_000
             && BigDecimal.valueOf(value).stripTrailingZeros().scale() <= 2;

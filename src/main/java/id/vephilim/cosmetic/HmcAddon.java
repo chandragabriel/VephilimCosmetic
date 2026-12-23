@@ -32,6 +32,9 @@ public final class HmcAddon extends JavaPlugin implements Listener {
         if (!reloadAddon()) { getServer().getPluginManager().disablePlugin(this); return; }
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(menu, this);
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (Player p : Bukkit.getOnlinePlayers()) shop.syncRole(p);
+        }, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, rigs::tick, 2L, 2L);
     }
 
@@ -44,7 +47,7 @@ public final class HmcAddon extends JavaPlugin implements Listener {
             rigs.reload(next.getBoolean("rig-enabled",true));
             settings = next;
             menu.reload();
-            for (Player p : Bukkit.getOnlinePlayers()) shop.attach(p);
+            for (Player p : Bukkit.getOnlinePlayers()) if (!shop.syncRole(p)) shop.attach(p);
             return true;
         } catch (Exception e) {
             getLogger().severe("Gagal memuat addon.yml: " + e);

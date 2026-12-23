@@ -4,6 +4,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShopRulesTest {
+    @Test void adminNeverBuys() {
+        for (boolean permission : new boolean[]{true,false})
+            for (boolean priced : new boolean[]{true,false})
+                assertEquals(ShopRules.Action.EQUIP,ShopRules.action(true,permission,priced));
+    }
+    @Test void ordinaryAccessStillChecked() {
+        assertEquals(ShopRules.Action.LOCKED,ShopRules.action(false,false,false));
+        assertEquals(ShopRules.Action.BUY,ShopRules.action(false,false,true));
+        assertEquals(ShopRules.Action.EQUIP,ShopRules.action(false,true,true));
+    }
     @Test void priceBounds(){
         for (double value : new double[]{0,-1,0.001,Double.NaN,Double.POSITIVE_INFINITY,1_000_000_001})
             assertFalse(ShopRules.validPrice(value));

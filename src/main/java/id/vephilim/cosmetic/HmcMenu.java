@@ -161,10 +161,12 @@ public final class HmcMenu implements Listener {
     private void catalog(Player p,int requested,String category,boolean owned,boolean starred,boolean shop,String term){
         if(!ready(p))return;
         var user=HMCCosmeticsAPI.getUser(p.getUniqueId());
+        plugin.shop.syncRole(p);
+        boolean admin=plugin.shop.admin(p);
         var stars=favorites(p);
         var defs=HMCCosmeticsAPI.getAllCosmetics().stream()
             .filter(c->category==null||category.equalsIgnoreCase(c.getSlot().getName()))
-            .filter(c->!owned||user.canEquipCosmetic(c,true))
+            .filter(c->!owned||admin||user.canEquipCosmetic(c,true))
             .filter(c->!starred||stars.contains(c.getId()))
             .filter(c->!shop||plugin.shop.price(c)>0)
             .filter(c->c.getId().toLowerCase(Locale.ROOT).contains(term))
@@ -177,15 +179,17 @@ public final class HmcMenu implements Listener {
         for(int i=0;i<45&&page*45+i<defs.size();i++){
             var c=defs.get(page*45+i);
             String id=c.getId();
-            boolean mine=user.canEquipCosmetic(c,true);
+            boolean mine=admin||user.canEquipCosmetic(c,true);
             boolean worn=c.equals(user.getCosmetic(c.getSlot()));
             double price=plugin.shop.price(c);
             ItemStack item=c.getItem();
             if(item==null||item.getType().isAir())item=new ItemStack(Material.NAME_TAG);
             v.inventory.setItem(i,icon(item,(stars.contains(id)?"★ ":"")+id,worn?GREEN:mine?GOLD:GRAY,
                 c.getSlot().getName(),worn?"Klik untuk lepas":mine?"Klik untuk pasang":price>0?"Beli • "+price:"Terkunci",
-                "Shift + klik kiri untuk favorit",p.hasPermission("vephilimcosmetic.admin")?"Klik kanan: atur harga":""));
+                admin?"Akses admin • "+(price>0?"Harga: "+price:"Belum dijual"):"",
+                "Shift + klik kiri untuk favorit",admin?"Klik kanan: atur harga":""));
             v.actions.put(i,type->{
+                plugin.shop.syncRole(p);
                 var current=HMCCosmeticsAPI.getCosmetic(id);
                 var u=HMCCosmeticsAPI.getUser(p.getUniqueId());
                 if(current==null||u==null)return;
@@ -198,9 +202,12 @@ public final class HmcMenu implements Listener {
                 if(type==ClickType.SHIFT_LEFT)star(p,id);
                 else if(type==ClickType.LEFT){
                     if(current.equals(u.getCosmetic(current.getSlot())))HMCCosmeticsAPI.unequipCosmetic(u,current.getSlot());
-                    else if(u.canEquipCosmetic(current,true))HMCCosmeticsAPI.equipCosmetic(u,current);
-                    else if(price>0 && price==plugin.shop.price(current))plugin.shop.buy(p,current);
-                    else p.sendMessage("Kosmetik terkunci atau harga berubah.");
+                    else switch(ShopRules.action(plugin.shop.admin(p),u.canEquipCosmetic(current,true),
+                            !admin && !mine && price>0 && price==plugin.shop.price(current))){
+                        case EQUIP -> HMCCosmeticsAPI.equipCosmetic(u,current);
+                        case BUY -> plugin.shop.buy(p,current);
+                        case LOCKED -> p.sendMessage("Kosmetik terkunci atau harga berubah.");
+                    }
                 }
                 catalog(p,page,category,owned,starred,shop,term);
             });
@@ -234,7 +241,8 @@ public final class HmcMenu implements Listener {
                     data.set(key,PersistentDataType.STRING,String.join(",",ids));
                 }else if(type==ClickType.LEFT&&saved!=null){
                     var items=Arrays.stream(saved.split(",")).filter(s->!s.isEmpty()).map(HMCCosmeticsAPI::getCosmetic).toList();
-                    if(items.stream().anyMatch(c->c==null||!u.canEquipCosmetic(c,true))){
+                    plugin.shop.syncRole(p);
+                    if(items.stream().anyMatch(c->c==null||(!plugin.shop.admin(p)&&!u.canEquipCosmetic(c,true)))){
                         p.sendMessage("Set tidak tersedia atau izin berubah.");return;
                     }
                     for(var slot:List.copyOf(u.getSlotsWithCosmetics()))
