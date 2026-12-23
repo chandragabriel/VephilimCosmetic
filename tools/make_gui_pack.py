@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from zipfile import ZipFile, ZIP_DEFLATED
-import json, random
+import json, random, re
 
 out = Path("build")
 root = out / "pack/contents/vephilim_gui"
@@ -116,12 +116,26 @@ for name in names:
         - item/{name}
 '''
 (root/"configs/icons.yml").write_text(yaml,encoding="utf-8")
+# Read the same shipped inline maps as HmcMenu. Don't silently bake stale coordinates.
+menu=Path("src/main/resources/menus/main.yml").read_text()
+def slots_for(view):
+    raw=re.search(r"^  "+view+r": \{([^}]+)\}",menu,re.M).group(1)
+    mapping={k.strip():int(v) for k,v in (pair.split(":") for pair in raw.split(","))}
+    assert len(mapping)==len(set(mapping.values()))
+    return mapping
+
 providers=[{"type":"space","advances":{"\ue7a0":-8,"\ue7a4":-169}}]
 previews=[]
-for index,(name,rows,title,slots) in enumerate([
-    ("main",5,"VEPHILIM   /   KOLEKSI",[11,12,13,14,15,20,21,22,23,24,31,37,38,39,40,41,42]),
-    ("catalog",6,"KATALOG",range(54)),("presets",3,"PRESET",[10,11,12,13,14,22])]):
-    h=rows*18+22
+for index,(name,rows,title) in enumerate([
+    ("main",5,"VEPHILIM"),("catalog",6,"KATALOG"),("presets",3,"PRESET")]):
+    buttons=slots_for(name)
+    slots=list(buttons.values())
+    assert all(0<=i<rows*9 for i in slots)
+    if name=="catalog":
+        assert set(slots)==set(range(45,54))
+        slots=list(range(45))+slots
+    # End exactly at the generic chest upper slice. The next pixel belongs to the player inventory.
+    h=rows*18+17
     bg=Image.new("RGBA",(176,h),ink)
     d=ImageDraw.Draw(bg)
     rng=random.Random(rows)
@@ -159,21 +173,26 @@ for index,(name,rows,title,slots) in enumerate([
         d.rounded_rectangle((x,y,x+17,y+17),radius=3,fill=ink,outline="#b17851" if nav else "#614677")
         d.rounded_rectangle((x+2,y+2,x+15,y+15),radius=2,fill="#412b44" if nav else "#31224c")
         d.line((x+3,y+1,x+14,y+1),gold if nav else "#9869b5")
+    assert h=={"main":107,"catalog":125,"presets":71}[name]
+    assert bg.getchannel("A").getextrema()==(255,255)
+    for slot in slots:
+        x,y=8+18*(slot%9),18+18*(slot//9)
+        assert 0<=x and x+16<176 and y+16<h
+        assert bg.getpixel((x-1,y+7))!=bg.getpixel((x+7,y+7))
     bg.save(panels/(name+".png"))
     providers.append(dict(type="bitmap",file=f"vephilim_gui:gui/{name}.png",ascent=13,height=h,chars=[chr(0xe7a1+index)]))
-    keys=[names[:11]+["all","owned","favorites","search","presets","close"],
-          ["blank"]*45+["previous","search","home","favorites","close","presets","filter","clear","next"],
-          ["save"]*5+["back"]][index]
+
+    keys=(["blank"]*45 if index==1 else [])+["save" if k.startswith("set") else k for k in buttons]
     for slot,key in zip(slots,keys):
         bg.alpha_composite(sprites[key],(8+18*(slot%9),18+18*(slot//9)))
     previews.append(bg)
 (assets/"font/menu.json").write_text(json.dumps(dict(providers=providers),indent=2),encoding="utf-8")
-preview=Image.new("RGBA",(176,sum(p.height for p in previews)+8),ink)
+preview=Image.new("RGBA",(3*176+16,125),ink)
 y=0
 for p in previews:
-    preview.alpha_composite(p,(0,y))
-    y+=p.height+4
-preview.resize((preview.width*4,preview.height*4),Image.Resampling.NEAREST).save(out/"VephilimCosmetic-RC11-preview.png")
+    preview.alpha_composite(p,(y,(125-p.height)//2))
+    y+=184
+preview.resize((preview.width*2,preview.height*2),Image.Resampling.NEAREST).save(out/"VephilimCosmetic-RC11-preview.png")
 for key in names:
     assert sprites[key].size==(16,16)
     assert key=="blank" or sprites[key].getbbox()
